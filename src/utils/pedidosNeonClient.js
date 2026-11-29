@@ -43,22 +43,24 @@ export const pedidosDB = {
         EXISTS (
           SELECT 1 FROM produccion_taller pt 
           WHERE pt.pedido_id = p.id_pedido 
-          AND pt.estado_produccion != 'terminado'
+          AND pt.estado_produccion NOT IN ('terminado', 'anulado')
         ) as en_produccion,
-        -- NUEVO: Calcular estado de producción dinámicamente
+        -- NUEVO: Calcular estado de producción dinámicamente (ignora anulados)
         CASE
           WHEN NOT EXISTS (
-            SELECT 1 FROM produccion_taller pt WHERE pt.pedido_id = p.id_pedido
+            SELECT 1 FROM produccion_taller pt 
+            WHERE pt.pedido_id = p.id_pedido 
+              AND pt.estado_produccion <> 'anulado'
           ) THEN COALESCE(p.estado_produccion, 'no_iniciado')
           WHEN NOT EXISTS (
             SELECT 1 FROM produccion_taller pt 
             WHERE pt.pedido_id = p.id_pedido 
-            AND pt.estado_produccion != 'terminado'
+              AND pt.estado_produccion NOT IN ('terminado', 'anulado')
           ) THEN 'terminado'
           WHEN NOT EXISTS (
             SELECT 1 FROM produccion_taller pt 
             WHERE pt.pedido_id = p.id_pedido 
-            AND pt.estado_produccion IN ('en_proceso', 'terminado')
+              AND pt.estado_produccion IN ('en_proceso', 'terminado')
           ) THEN 'no_iniciado'
           ELSE 'en_proceso'
         END as estado_produccion_calculado,
@@ -66,10 +68,17 @@ export const pedidosDB = {
         EXISTS (
           SELECT 1 
           FROM detalles_pedido dp
-          LEFT JOIN produccion_taller pt ON pt.pedido_id = p.id_pedido 
-            AND pt.nombre_producto LIKE '%' || dp.nombre_producto || '%'
           WHERE dp.id_pedido = p.id_pedido
-            AND pt.id_produccion IS NULL
+            AND NOT EXISTS (
+              SELECT 1
+              FROM produccion_taller pt
+              WHERE pt.pedido_id = p.id_pedido
+                AND pt.estado_produccion <> 'anulado'
+                AND POSITION(
+                  LOWER(TRIM(dp.nombre_producto))
+                  IN LOWER(COALESCE(pt.nombre_producto, ''))
+                ) > 0
+            )
         ) as tiene_productos_pendientes
       FROM pedidos p
       LEFT JOIN detalles_pedido d ON p.id_pedido = d.id_pedido

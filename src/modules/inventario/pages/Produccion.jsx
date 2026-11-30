@@ -1063,7 +1063,10 @@ const Produccion = () => {
 
             {/* Modal Anular */}
             {showAnularModal && itemToAnular && (
-                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+                <div
+                    className="fixed inset-0 flex items-center justify-center p-4 animate-in fade-in"
+                    style={{ zIndex: 80, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+                >
                     <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-gray-100">
                         <div className="bg-amber-500 p-4 text-white flex justify-between items-center">
                             <h3 className="font-bold flex items-center gap-2 text-base"><FaBan /> Anular Producción</h3>
@@ -1095,7 +1098,10 @@ const Produccion = () => {
 
             {/* Modal Enviar a Stock */}
             {showStockModal && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4"
+                    style={{ backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+                >
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
                         <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white">
                             <h3 className="text-xl font-bold flex items-center gap-2">
@@ -1223,28 +1229,31 @@ const Produccion = () => {
                 const isValid = calculoAvanzadoLive.isValid;
 
                 return (
-                    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-4 animate-in fade-in overflow-y-auto">
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[440px] my-auto flex flex-col border border-slate-300 max-h-[90vh] overflow-hidden">
-                            {/* Header con inline-styles anti-override */}
+                    <div
+                        className="fixed inset-0 flex items-center justify-center p-2 sm:p-4 animate-in fade-in overflow-y-auto"
+                        style={{ zIndex: 70, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+                    >
+                        <div className="bg-white rounded-2xl shadow-2xl w-full my-auto flex flex-col border border-gray-300 overflow-hidden" style={{ maxWidth: '410px', maxHeight: '92vh' }}>
+                            {/* Header compacto con inline-styles anti-override */}
                             <div
                                 style={{ backgroundColor: '#0f172a', color: '#ffffff' }}
-                                className="px-4 py-3.5 flex justify-between items-start flex-shrink-0"
+                                className="px-3.5 py-2.5 flex justify-between items-start flex-shrink-0"
                             >
-                                <div>
-                                    <span style={{ color: '#34d399' }} className="text-[10px] font-bold uppercase tracking-wider block mb-0.5">
+                                <div className="min-w-0 pr-2">
+                                    <span style={{ color: '#34d399', fontSize: '9px' }} className="font-bold uppercase tracking-wider block">
                                         Finalizar Fabricación
                                     </span>
-                                    <h3 style={{ color: '#ffffff' }} className="text-sm font-bold tracking-wide uppercase">
+                                    <h3 style={{ color: '#ffffff' }} className="text-xs sm:text-sm font-bold tracking-wide uppercase leading-snug mt-0.5 break-words">
                                         {nombreProducto}
                                     </h3>
-                                    <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                        <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155' }} className="px-2 py-0.5 border rounded text-[10px] uppercase font-medium">
+                                    <div className="flex flex-wrap gap-1 mt-1.5">
+                                        <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155', fontSize: '9px' }} className="px-1.5 py-0.5 border rounded uppercase font-medium">
                                             {itemToFinish.metal}
                                         </span>
-                                        <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155' }} className="px-2 py-0.5 border rounded text-[10px] font-medium">
+                                        <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155', fontSize: '9px' }} className="px-1.5 py-0.5 border rounded font-medium">
                                             {cantidad} pieza(s)
                                         </span>
-                                        <span style={{ backgroundColor: '#78350f', color: '#fef3c7', borderColor: '#92400e' }} className="px-2 py-0.5 border rounded text-[10px] font-medium">
+                                        <span style={{ backgroundColor: '#78350f', color: '#fef3c7', borderColor: '#92400e', fontSize: '9px' }} className="px-1.5 py-0.5 border rounded font-medium">
                                             Comp: {itemToFinish.complejidad || 'Normal'}
                                         </span>
                                     </div>
@@ -1252,18 +1261,18 @@ const Produccion = () => {
                                 <button
                                     onClick={() => { setShowCostosModal(false); setItemToFinish(null); }}
                                     style={{ color: '#94a3b8' }}
-                                    className="hover:text-white p-1"
+                                    className="hover:text-white p-1 flex-shrink-0"
                                 >
-                                    <FaTimes size={16} />
+                                    <FaTimes size={14} />
                                 </button>
                             </div>
 
-                            {/* Scrollable Body */}
-                            <div className="p-4 space-y-3.5 overflow-y-auto flex-1 touch-pan-y">
+                            {/* Scrollable Body compacto */}
+                            <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
                                 {/* Foto del producto */}
                                 <div>
-                                    <label className="block text-[11px] font-semibold text-slate-700 uppercase mb-1.5 flex items-center gap-1.5">
-                                        <FaCamera size={11} className="text-slate-500" /> Foto del producto terminado (Opcional)
+                                    <label className="font-semibold text-gray-700 uppercase mb-1 flex items-center gap-1.5" style={{ fontSize: '10px' }}>
+                                        <FaCamera size={10} className="text-gray-500" /> Foto producto terminado (Opcional)
                                     </label>
                                     <label className="block cursor-pointer">
                                         <input type="file" accept="image/*" className="hidden" onChange={(e) => {
@@ -1272,49 +1281,49 @@ const Produccion = () => {
                                             setCostosFormData(prev => ({ ...prev, selected_image_file: file, preview_image_url: URL.createObjectURL(file) }));
                                         }} />
                                         {costosFormData.preview_image_url ? (
-                                            <div style={{ backgroundColor: '#090d16' }} className="relative rounded-xl overflow-hidden flex items-center justify-center h-40 border border-slate-300">
+                                            <div style={{ backgroundColor: '#090d16' }} className="relative rounded-xl overflow-hidden flex items-center justify-center h-28 sm:h-36 border border-gray-300">
                                                 <img src={costosFormData.preview_image_url} alt="Vista Previa" className="w-full h-full object-contain p-1" />
                                             </div>
                                         ) : (
-                                            <div style={{ backgroundColor: '#f8fafc' }} className="rounded-xl border-2 border-dashed border-slate-300 hover:bg-slate-100 transition py-3.5 flex flex-col items-center justify-center gap-1">
-                                                <FaCamera className="text-slate-400" size={18} />
-                                                <span className="text-xs text-slate-600 font-medium">Subir foto del producto terminado</span>
+                                            <div style={{ backgroundColor: '#f8fafc' }} className="rounded-xl border border-dashed border-gray-300 hover:bg-gray-100 transition py-2.5 flex items-center justify-center gap-2">
+                                                <FaCamera className="text-gray-400" size={14} />
+                                                <span className="text-xs text-gray-600 font-medium">Subir foto del producto</span>
                                             </div>
                                         )}
                                     </label>
                                 </div>
 
                                 {/* CAMPOS DE TRABAJO REAL */}
-                                <div style={{ backgroundColor: '#f8fafc' }} className="p-3.5 rounded-xl border border-slate-200 space-y-3">
-                                    <h4 className="text-xs font-semibold text-slate-800 uppercase tracking-tight flex items-center gap-1.5">
-                                        <FaHammer className="text-slate-600" /> Datos de Trabajo Real
+                                <div style={{ backgroundColor: '#f8fafc' }} className="p-2.5 sm:p-3 rounded-xl border border-gray-200 space-y-2">
+                                    <h4 className="font-semibold text-gray-800 uppercase tracking-tight flex items-center gap-1.5" style={{ fontSize: '10px' }}>
+                                        <FaHammer className="text-gray-600" size={10} /> Datos de Trabajo Real
                                     </h4>
 
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-2">
                                         <div>
-                                            <label className="block text-[11px] font-semibold text-slate-700 uppercase mb-1">Horas de Trabajo *</label>
+                                            <label className="block font-semibold text-gray-700 uppercase mb-1" style={{ fontSize: '10px' }}>Horas trabajo *</label>
                                             <div className="relative">
                                                 <input
                                                     type="number" step="0.1" min="0.1" placeholder="Ej: 1.5" required
                                                     value={costosFormData.horas_trabajo_real}
                                                     onChange={(e) => setCostosFormData(prev => ({ ...prev, horas_trabajo_real: e.target.value }))}
                                                     style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
-                                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+                                                    className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 font-bold text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                                                 />
-                                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-medium">hrs</span>
+                                                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 font-medium" style={{ fontSize: '10px' }}>hrs</span>
                                             </div>
                                         </div>
 
                                         <div>
-                                            <label className="block text-[11px] font-semibold text-slate-700 uppercase mb-1">Insumos Extra (S/)</label>
+                                            <label className="block font-semibold text-gray-700 uppercase mb-1" style={{ fontSize: '10px' }}>Insumos extra (S/)</label>
                                             <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-xs">S/</span>
+                                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 font-semibold" style={{ fontSize: '10px' }}>S/</span>
                                                 <input
                                                     type="number" step="0.50" min="0" placeholder="0.00"
                                                     value={costosFormData.costo_insumos_extra}
                                                     onChange={(e) => setCostosFormData(prev => ({ ...prev, costo_insumos_extra: e.target.value }))}
                                                     style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
-                                                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 font-bold text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+                                                    className="w-full pl-7 pr-2.5 py-1.5 rounded-lg border border-gray-300 font-bold text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                                                 />
                                             </div>
                                         </div>
@@ -1323,59 +1332,59 @@ const Produccion = () => {
                                     {/* Peso en Gramos */}
                                     <div>
                                         <div className="flex justify-between items-center mb-1">
-                                            <label className="text-[10px] font-semibold text-slate-600 uppercase">Peso Total Lote (g)</label>
-                                            <span className="text-[10px] text-slate-500 font-normal">Metal: S/ {calculoAvanzadoLive.precioGramo.toFixed(2)}/g</span>
+                                            <label className="font-semibold text-gray-600 uppercase" style={{ fontSize: '9px' }}>Peso Total Lote (g)</label>
+                                            <span className="text-gray-500 font-normal" style={{ fontSize: '9px' }}>Metal: S/ {calculoAvanzadoLive.precioGramo.toFixed(2)}/g</span>
                                         </div>
                                         <input
                                             type="number" step="0.01" min="0" placeholder="0.00"
                                             value={costosFormData.peso_material_gramos}
                                             onChange={(e) => setCostosFormData(prev => ({ ...prev, peso_material_gramos: e.target.value }))}
                                             style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
-                                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium"
+                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs font-medium"
                                         />
                                     </div>
                                 </div>
 
                                 {/* TARJETA DE CÁLCULO EN VIVO */}
-                                <div style={{ backgroundColor: '#ffffff' }} className="rounded-xl p-3.5 border border-slate-200 shadow-sm space-y-3">
-                                    <div className="text-[11px] font-semibold text-slate-700 uppercase tracking-wider border-b border-slate-100 pb-1.5 flex justify-between items-center">
-                                        <span>Cálculo Automático en Vivo</span>
-                                        <span className="text-slate-500 font-normal">{cantidad} {cantidad === 1 ? 'unidad' : 'unidades'}</span>
+                                <div style={{ backgroundColor: '#ffffff' }} className="rounded-xl p-2.5 sm:p-3 border border-gray-200 shadow-sm space-y-2">
+                                    <div className="font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-100 pb-1 flex justify-between items-center" style={{ fontSize: '10px' }}>
+                                        <span>Cálculo en Vivo</span>
+                                        <span className="text-gray-500 font-normal">{cantidad} {cantidad === 1 ? 'unidad' : 'unidades'}</span>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
-                                        <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-slate-100">
-                                            <span className="text-[10px] text-slate-500 block uppercase font-normal">Costo Metal Lote</span>
-                                            <span className="font-semibold text-slate-800 text-xs">S/ {calculoAvanzadoLive.costoMetal.toFixed(2)}</span>
+                                    <div className="grid grid-cols-2 gap-2 text-gray-600">
+                                        <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-gray-100">
+                                            <span className="text-gray-500 block uppercase font-normal" style={{ fontSize: '9px' }}>Costo Metal Lote</span>
+                                            <span className="font-semibold text-gray-800 text-xs">S/ {calculoAvanzadoLive.costoMetal.toFixed(2)}</span>
                                         </div>
-                                        <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-slate-100">
-                                            <span className="text-[10px] text-slate-500 block uppercase font-normal">Mano Obra + Desgaste</span>
-                                            <span className="font-semibold text-slate-800 text-xs">S/ {(calculoAvanzadoLive.costoManoObra + calculoAvanzadoLive.costoDesgaste).toFixed(2)}</span>
+                                        <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-gray-100">
+                                            <span className="text-gray-500 block uppercase font-normal" style={{ fontSize: '9px' }}>Mano Obra + Desgaste</span>
+                                            <span className="font-semibold text-gray-800 text-xs">S/ {(calculoAvanzadoLive.costoManoObra + calculoAvanzadoLive.costoDesgaste).toFixed(2)}</span>
                                         </div>
                                     </div>
 
                                     {/* Costo Unitario Resultante destacado */}
-                                    <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-3 rounded-xl border text-center">
-                                        <span style={{ color: '#065f46' }} className="text-[11px] font-bold uppercase tracking-tight block">Costo Unitario Resultante</span>
-                                        <span style={{ color: '#047857' }} className="text-xl font-extrabold block mt-0.5">S/ {calculoAvanzadoLive.costoUnitarioCalculado.toFixed(2)}</span>
+                                    <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-2 rounded-xl border flex items-center justify-between px-3">
+                                        <span style={{ color: '#065f46', fontSize: '10px' }} className="font-bold uppercase tracking-tight">Costo Unitario</span>
+                                        <span style={{ color: '#047857' }} className="text-base sm:text-lg font-extrabold">S/ {calculoAvanzadoLive.costoUnitarioCalculado.toFixed(2)}</span>
                                     </div>
 
                                     {/* Precio de Venta Sugerido - Minimalista */}
-                                    <div className="text-center pt-0.5">
-                                        <span className="text-[11px] text-slate-500 font-normal">
-                                            Precio de venta sugerido: <span className="font-semibold text-slate-700">S/ {calculoAvanzadoLive.precioSugeridoUnitario.toFixed(2)}</span>
+                                    <div className="text-center">
+                                        <span className="text-gray-500 font-normal" style={{ fontSize: '10px' }}>
+                                            Precio sugerido: <span className="font-semibold text-gray-700">S/ {calculoAvanzadoLive.precioSugeridoUnitario.toFixed(2)}</span>
                                         </span>
                                     </div>
                                 </div>
                             </div>
 
                             {/* FOOTER */}
-                            <div style={{ backgroundColor: '#f8fafc' }} className="p-3.5 border-t border-slate-200 flex gap-3 flex-shrink-0">
+                            <div style={{ backgroundColor: '#f8fafc' }} className="p-2.5 sm:p-3 border-t border-gray-200 flex gap-2.5 flex-shrink-0">
                                 <button
                                     type="button"
                                     onClick={() => { setShowCostosModal(false); setItemToFinish(null); }}
-                                    style={{ backgroundColor: '#ffffff', color: '#334155', borderColor: '#cbd5e1' }}
-                                    className="flex-1 py-2.5 border hover:bg-slate-100 rounded-xl font-semibold text-xs uppercase"
+                                    style={{ backgroundColor: '#ffffff', color: '#334155', borderColor: '#cbd5e1', fontSize: '11px' }}
+                                    className="flex-1 py-2 border hover:bg-gray-100 rounded-xl font-semibold uppercase"
                                 >
                                     Cancelar
                                 </button>
@@ -1384,23 +1393,24 @@ const Produccion = () => {
                                     type="button"
                                     onClick={handleConfirmTerminarWithCostos}
                                     disabled={loading || !isValid}
-                                    style={
-                                        isValid
+                                    style={{
+                                        fontSize: '11px',
+                                        ...(isValid
                                             ? { backgroundColor: '#059669', color: '#ffffff', borderColor: '#047857' }
-                                            : { backgroundColor: '#334155', color: '#ffffff', borderColor: '#1e293b' }
-                                    }
-                                    className={`flex-[2] py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm ${
+                                            : { backgroundColor: '#334155', color: '#ffffff', borderColor: '#1e293b' })
+                                    }}
+                                    className={`flex-[2] py-2 px-3 rounded-xl font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-sm ${
                                         isValid ? 'cursor-pointer active:scale-95' : 'cursor-not-allowed opacity-90'
                                     }`}
                                 >
                                     {loading ? (
                                         <>
-                                            <FaSpinner className="animate-spin text-white" size={14} />
+                                            <FaSpinner className="animate-spin text-white" size={12} />
                                             <span style={{ color: '#ffffff' }} className="font-bold">Procesando...</span>
                                         </>
                                     ) : (
                                         <>
-                                            <FaCheck style={{ color: '#ffffff' }} size={15} />
+                                            <FaCheck style={{ color: '#ffffff' }} size={13} />
                                             <span style={{ color: '#ffffff' }} className="font-bold">
                                                 Confirmar y Finalizar
                                             </span>
@@ -1415,7 +1425,10 @@ const Produccion = () => {
 
             {/* Modal Detalle Histórico */}
             {showDetailModal && selectedItem && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-4">
+                <div
+                    className="fixed inset-0 flex items-center justify-center p-3 sm:p-4"
+                    style={{ zIndex: 60, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+                >
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[440px] max-h-[90vh] overflow-hidden flex flex-col border border-gray-100">
                         <div className="px-4 py-3 flex justify-between items-start gap-3 border-b border-gray-100 bg-gray-50/80">
                             <div className="min-w-0">

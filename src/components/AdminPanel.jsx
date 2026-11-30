@@ -3,9 +3,9 @@ import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Image, ShoppingBag, LogOut, ChevronRight, Star } from 'lucide-react';
+import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package } from 'lucide-react';
 
-import logo from '../assets/logo.png';
+import logoBlanco from '../assets/logo-blanco.png';
 
 const AdminPanel = () => {
   const { user, loading } = useAuth();
@@ -13,8 +13,8 @@ const AdminPanel = () => {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-screen bg-gray-50/50">
-        <div className="w-8 h-8 border-3 border-t-slate-800 border-gray-200 rounded-full animate-spin"></div>
+      <div className="flex justify-center items-center min-h-screen" style={{ backgroundColor: '#0B0B0D' }}>
+        <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
@@ -30,97 +30,137 @@ const AdminPanel = () => {
     navigate('/login', { replace: true });
   };
 
-  return (
-    <div className="bg-gray-50/40 min-h-screen pb-16 flex flex-col justify-between">
-      <div>
-        {/* Logo Header */}
-        <div className="flex justify-center pt-10 pb-6 bg-white border-b border-gray-100/80 shadow-sm">
-          <Link to="/" className="transition-transform active:scale-98">
-            <img src={logo} alt="Enigma Logo" className="h-10 object-contain hover:opacity-90 transition-opacity" />
-          </Link>
-        </div>
+  const cards = [
+    {
+      to: '/admin/carrusel',
+      title: 'Carrusel Principal',
+      desc: 'Edita los banners promocionales de la web.',
+      icon: Image,
+      accent: '#818CF8'
+    },
+    {
+      to: '/admin/productos',
+      title: 'Catálogo de Productos',
+      desc: 'Gestiona precios, imágenes, stock y descripciones.',
+      icon: ShoppingBag,
+      accent: '#34D399'
+    },
+    {
+      to: '/admin/andru-donalds',
+      title: 'Andru Donalds',
+      desc: 'Gestiona las imágenes de la colección privada.',
+      icon: Star,
+      accent: '#FBBF24'
+    }
+  ];
 
-        {/* Header Text */}
-        <header className="px-4 mb-8 mt-10 text-center max-w-md mx-auto">
-          <p className="text-[10px] tracking-[0.25em] text-slate-400 uppercase font-black mb-1.5">Gestión de Contenido</p>
-          <h1 className="text-xl font-bold tracking-tight text-slate-800 uppercase">Panel de Administración</h1>
+  return (
+    <div className="min-h-screen text-gray-100 flex flex-col justify-between pb-8" style={{ backgroundColor: '#0B0B0D' }}>
+      <style>{`
+        .enigma-admin-tile {
+          background-color: #141418;
+          border: 1px solid #26262C;
+        }
+        .enigma-admin-tile:hover {
+          background-color: #1A1A20;
+          border-color: #EA580C;
+          box-shadow: 0 4px 18px rgba(234, 88, 12, 0.12);
+        }
+        .enigma-admin-tile:active {
+          border-color: #F97316;
+          background-color: #1E1916;
+        }
+      `}</style>
+
+      <div>
+        {/* Header compacto y opaco */}
+        <header
+          className="sticky top-0 z-50"
+          style={{ backgroundColor: '#0B0B0D', borderBottom: '1px solid #1E1E24' }}
+        >
+          <div className="max-w-xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+            <Link
+              to="/dashboard-master"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-white px-2.5 py-1.5 rounded-lg transition-colors"
+              style={{ backgroundColor: '#151519', border: '1px solid #26262C' }}
+            >
+              <ArrowLeft size={13} />
+              <span>Inicio</span>
+            </Link>
+
+            <Link to="/" className="transition-opacity hover:opacity-85">
+              <img src={logoBlanco} alt="Enigma Logo" className="h-7 sm:h-8 object-contain" />
+            </Link>
+
+            <Link
+              to="/inventario-home"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-300 hover:text-orange-400 px-2.5 py-1.5 rounded-lg transition-colors"
+              style={{ backgroundColor: '#151519', border: '1px solid #26262C' }}
+            >
+              <Package size={13} />
+              <span>ERP</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Sub-header compacto */}
+        <div className="px-4 pt-5 pb-4 text-center max-w-md mx-auto">
+          <p className="font-bold text-gray-500 uppercase mb-1" style={{ fontSize: '10px', letterSpacing: '0.22em' }}>
+            Gestión de Contenido Web
+          </p>
+          <h1 className="text-base sm:text-lg font-bold tracking-tight text-white uppercase">
+            Panel de Administración
+          </h1>
           {user && (
-            <div className="inline-flex items-center gap-1.5 mt-3 bg-slate-100/80 px-3 py-1.5 rounded-full border border-slate-200/50">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <p className="text-[10.5px] font-medium text-slate-500">
-                Sesión: <span className="font-semibold text-slate-700">{user.email}</span>
+            <div
+              className="inline-flex items-center gap-1.5 mt-2.5 px-3 py-1 rounded-full"
+              style={{ backgroundColor: '#141418', border: '1px solid #24242A' }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
+              <p className="text-gray-400 truncate" style={{ fontSize: '11px' }}>
+                Sesión: <span className="font-semibold text-gray-200">{user.email}</span>
               </p>
             </div>
           )}
-        </header>
+        </div>
 
         {/* Main Grid */}
-        <main className="container mx-auto px-4 max-w-md">
-          <div className="grid grid-cols-1 gap-4">
-            
-            {/* Carrusel */}
+        <main className="px-4 max-w-md mx-auto space-y-2.5">
+          {cards.map(({ to, title, desc, icon: Icon, accent }) => (
             <Link
-              to="/admin/carrusel"
-              className="group flex items-center justify-between p-5 bg-white rounded-2xl border border-gray-100 hover:border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-300 transform active:scale-[0.99]"
+              key={to}
+              to={to}
+              className="enigma-admin-tile group flex items-center justify-between p-3.5 rounded-2xl transition-all duration-150 active:scale-95"
             >
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors group-hover:bg-indigo-100">
-                  <Image size={22} className="stroke-[1.8]" />
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105"
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.08)' }}
+                >
+                  <Icon size={18} style={{ color: accent }} strokeWidth={1.8} />
                 </div>
-                <div className="text-left">
-                  <h2 className="text-sm font-bold text-slate-800 mb-0.5">Carrusel Principal</h2>
-                  <p className="text-xs text-slate-400">Edita los banners promocionales de la web.</p>
+                <div className="min-w-0 text-left">
+                  <h2 className="text-sm font-bold text-gray-100 group-hover:text-orange-400 transition-colors leading-tight">
+                    {title}
+                  </h2>
+                  <p className="text-xs text-gray-400 truncate mt-0.5">{desc}</p>
                 </div>
               </div>
-              <ChevronRight size={16} className="text-slate-300 transition-transform group-hover:translate-x-0.5" />
+              <ChevronRight size={16} className="text-gray-600 group-hover:text-orange-400 flex-shrink-0 ml-2 transition-colors" />
             </Link>
-
-            {/* Productos */}
-            <Link
-              to="/admin/productos"
-              className="group flex items-center justify-between p-5 bg-white rounded-2xl border border-gray-100 hover:border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-300 transform active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-teal-50 text-teal-600 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors group-hover:bg-teal-100">
-                  <ShoppingBag size={22} className="stroke-[1.8]" />
-                </div>
-                <div className="text-left">
-                  <h2 className="text-sm font-bold text-slate-800 mb-0.5">Catálogo de Productos</h2>
-                  <p className="text-xs text-slate-400">Gestiona precios, imágenes, stock y descripciones.</p>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-slate-300 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-
-            {/* Colección Andru Donalds */}
-            <Link
-              to="/admin/andru-donalds"
-              className="group flex items-center justify-between p-5 bg-white rounded-2xl border border-gray-100 hover:border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-300 transform active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-amber-50 text-amber-500 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors group-hover:bg-amber-100">
-                  <Star size={22} className="stroke-[1.8]" />
-                </div>
-                <div className="text-left">
-                  <h2 className="text-sm font-bold text-slate-800 mb-0.5">Andru Donalds</h2>
-                  <p className="text-xs text-slate-400">Gestiona las imágenes de la colección privada.</p>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-slate-300 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-
-          </div>
+          ))}
         </main>
       </div>
 
       {/* Botón de cierre de sesión */}
-      <div className="flex justify-center px-4 mt-16 max-w-sm mx-auto w-full">
+      <div className="px-4 mt-8 max-w-md mx-auto w-full">
         <button
           onClick={handleLogout}
-          className="w-full bg-rose-50 hover:bg-rose-100/85 text-rose-600 font-bold py-3.5 px-6 rounded-2xl transition-all duration-200 active:scale-[0.98] flex items-center justify-center gap-2 border border-rose-100 text-sm shadow-sm"
+          className="w-full py-3 px-4 rounded-xl transition-all duration-150 active:scale-95 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider"
+          style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#FCA5A5' }}
         >
-          <LogOut size={16} className="stroke-[2.2]" />
-          Cerrar sesión
+          <LogOut size={15} strokeWidth={2.2} />
+          <span>Cerrar sesión</span>
         </button>
       </div>
     </div>

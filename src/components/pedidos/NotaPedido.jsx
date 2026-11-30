@@ -99,7 +99,10 @@ const NotaPedido = ({ isOpen, pedido, ultimoPago = null, variante = null, onClos
     const correlativo = String(pedido.id_pedido).padStart(4, '0');
 
     return (
-        <div className="fixed inset-0 bg-gray-900/80 backdrop-blur-sm overflow-y-auto h-full w-full z-[100] flex items-center justify-center p-4">
+        <div
+            className="fixed inset-0 overflow-y-auto h-full w-full flex items-center justify-center p-4"
+            style={{ zIndex: 100, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+        >
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[420px] flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden">
 
                 {/* BARRA SUPERIOR DE ACCIONES */}

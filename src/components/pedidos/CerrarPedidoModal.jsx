@@ -156,7 +156,10 @@ const CerrarPedidoModal = ({
     const avisos = resultados ? resultados.filter(r => r.ok && r.aviso) : [];
 
     return (
-        <div className="fixed inset-0 bg-gray-900/70 backdrop-blur-sm overflow-y-auto h-full w-full z-[150] flex items-center justify-center p-2 sm:p-4">
+        <div
+            className="fixed inset-0 overflow-y-auto h-full w-full flex items-center justify-center p-2 sm:p-4"
+            style={{ zIndex: 150, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+        >
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[95vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
                 {/* Cabecera */}
                 <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-100 flex justify-between items-center gap-2 bg-gray-50/80">

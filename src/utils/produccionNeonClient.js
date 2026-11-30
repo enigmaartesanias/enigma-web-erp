@@ -28,11 +28,11 @@ export const produccionDB = {
         p.nombre_cliente,
         p.precio_total as precio_venta_pedido,
         pt.mano_de_obra as costo_mano_obra,
-        ((pt.costo_materiales + pt.mano_de_obra + pt.costo_herramientas + pt.otros_gastos) / CASE WHEN pt.cantidad > 0 THEN pt.cantidad ELSE 1 END) as costo_total_unitario,
-        (pt.costo_materiales + pt.mano_de_obra + pt.costo_herramientas + pt.otros_gastos) as costo_total_produccion,
+        ((COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0)) / CASE WHEN pt.cantidad > 0 THEN pt.cantidad ELSE 1 END) as costo_total_unitario,
+        (COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0)) as costo_total_produccion,
         CASE 
           WHEN p.precio_total IS NOT NULL THEN 
-            p.precio_total - (pt.costo_materiales + pt.mano_de_obra + pt.costo_herramientas + pt.otros_gastos)
+            p.precio_total - (COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0))
           ELSE NULL
         END as ganancia_estimada_pedido
       FROM produccion_taller pt
@@ -58,6 +58,9 @@ export const produccionDB = {
       mano_de_obra: parseFloat(p.mano_de_obra) || 0,
       costo_herramientas: parseFloat(p.costo_herramientas) || 0,
       otros_gastos: parseFloat(p.otros_gastos) || 0,
+      costo_insumos_extra: parseFloat(p.costo_insumos_extra) || 0,
+      peso_material_gramos: parseFloat(p.peso_material_gramos) || 0,
+      horas_trabajo_real: parseFloat(p.horas_trabajo_real) || 0,
       costo_total_unitario: parseFloat(p.costo_total_unitario) || 0,
       costo_total_produccion: parseFloat(p.costo_total_produccion) || 0,
       precio_sugerido: parseFloat(p.precio_sugerido) || 0,
@@ -140,7 +143,7 @@ export const produccionDB = {
       INSERT INTO produccion_taller(
         pedido_id, tipo_produccion, metal, tipo_producto,
         nombre_producto, cantidad, costo_materiales,
-        mano_de_obra, costo_herramientas, otros_gastos,
+        mano_de_obra, costo_herramientas, otros_gastos, costo_insumos_extra,
         estado_produccion, observaciones, imagen_url, codigo_producto,
         fecha_inicio_produccion, fecha_fin_produccion,
         fecha_produccion, complejidad, precio_sugerido,
@@ -149,7 +152,7 @@ export const produccionDB = {
       ) VALUES(
         ${pedido_id || null}, ${tipo_produccion}, ${metal}, ${tipo_producto},
         ${nombre_producto}, ${cantidad}, ${costo_materiales || 0},
-        ${mano_de_obra || 0}, ${costo_herramientas || 0}, ${otros_gastos || 0},
+        ${mano_de_obra || 0}, ${costo_herramientas || 0}, ${otros_gastos || 0}, ${data.costo_insumos_extra || 0},
         ${estado_produccion}, ${observaciones}, ${imagen_url}, ${codigo_producto},
         ${fechaInicio}, ${fechaFin}, ${data.fecha_produccion || localToday},
         ${data.complejidad || 'Media'}, ${data.precio_sugerido || 0},
@@ -174,6 +177,7 @@ export const produccionDB = {
         porcentaje_alquiler = ${produccionData.porcentaje_alquiler || 0},
         costo_herramientas = ${produccionData.costo_herramientas || 0},
         otros_gastos = ${produccionData.otros_gastos || 0},
+        costo_insumos_extra = COALESCE(${produccionData.costo_insumos_extra ?? null}, costo_insumos_extra),
         estado_produccion = ${produccionData.estado_produccion},
         observaciones = ${produccionData.observaciones || ''},
         imagen_url = ${produccionData.imagen_url || ''},
@@ -261,9 +265,16 @@ export const produccionDB = {
         d.precio_unitario
       FROM pedidos p
       INNER JOIN detalles_pedido d ON p.id_pedido = d.id_pedido
-      LEFT JOIN produccion_taller pr ON pr.pedido_id = p.id_pedido 
-        AND pr.nombre_producto LIKE '%' || d.nombre_producto || '%'
-      WHERE pr.id_produccion IS NULL
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM produccion_taller pr
+        WHERE pr.pedido_id = p.id_pedido
+          AND pr.estado_produccion <> 'anulado'
+          AND POSITION(
+            LOWER(TRIM(d.nombre_producto))
+            IN LOWER(COALESCE(pr.nombre_producto, ''))
+          ) > 0
+      )
       ORDER BY p.fecha_pedido DESC, d.id_detalle
     `;
 
@@ -333,8 +344,8 @@ export const produccionDB = {
       SELECT 
         pt.*,
         p.nombre_cliente,
-        ((pt.costo_materiales + pt.mano_de_obra + pt.costo_herramientas + pt.otros_gastos) / CASE WHEN pt.cantidad > 0 THEN pt.cantidad ELSE 1 END) as costo_total_unitario,
-        (pt.costo_materiales + pt.mano_de_obra + pt.costo_herramientas + pt.otros_gastos) as costo_total_produccion
+        ((COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0)) / CASE WHEN pt.cantidad > 0 THEN pt.cantidad ELSE 1 END) as costo_total_unitario,
+        (COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0)) as costo_total_produccion
       FROM produccion_taller pt
       LEFT JOIN pedidos p ON pt.pedido_id = p.id_pedido
       WHERE pt.estado_produccion = 'terminado'
@@ -345,6 +356,7 @@ export const produccionDB = {
     return items.map(p => ({
       ...p,
       cantidad: parseInt(p.cantidad) || 0,
+      costo_insumos_extra: parseFloat(p.costo_insumos_extra) || 0,
       costo_total_unitario: parseFloat(p.costo_total_unitario) || 0,
       costo_total_produccion: parseFloat(p.costo_total_produccion) || 0
     }));

@@ -78,7 +78,10 @@ const PagoModal = ({ isOpen, pedido, onClose, onSuccess }) => {
     };
 
     return (
-        <div className="fixed inset-0 bg-gray-900/70 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+        <div
+            className="fixed inset-0 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4"
+            style={{ backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+        >
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
                 {/* Cabecera */}
                 <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/80">

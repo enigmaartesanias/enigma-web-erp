@@ -3,18 +3,17 @@ import { createPortal } from 'react-dom';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 
 const ImageModal = ({ isOpen, onClose, imageUrl }) => {
-  if (!isOpen || !imageUrl) return null;
-
+  // El efecto debe ejecutarse siempre, antes de cualquier return,
+  // para respetar las reglas de hooks de React.
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
+    if (!isOpen) return undefined;
+    document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = 'unset';
     };
   }, [isOpen]);
+
+  if (!isOpen || !imageUrl) return null;
 
   const handleBackgroundClick = (e) => {
     // Si la clase del elemento clickeado indica que es el wrapper, cerramos

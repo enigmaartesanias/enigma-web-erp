@@ -3,6 +3,7 @@ Allow: /
 Disallow: /admin
 Disallow: /login
 Disallow: /signup
+Disallow: /bitacora
 
 # Evitar indexar /index.html
 Disallow: /*index.html

@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import ImageUploader from './ImageUploader';
+import ImageModal from './ImageModal';
 import { generateSlug } from '../utils';
+import { getSupabaseThumbUrl } from '../utils/imageUrl';
+import { prefetchShareFile, shareProduct } from '../utils/shareProduct';
 import {
     FaEdit,
     FaTrash,
@@ -15,7 +18,8 @@ import {
     FaBoxOpen,
     FaClipboardList,
     FaChevronDown,
-    FaChevronUp
+    FaChevronUp,
+    FaShareAlt
 } from 'react-icons/fa';
 
 const DEFAULT_FORM_DATA = {
@@ -77,6 +81,17 @@ const ProductoAdmin = () => {
     // Estado del formulario
     const [formData, setFormData] = useState(DEFAULT_FORM_DATA);
 
+    // Visor de imagen y compartir con el cliente
+    const [modalImageUrl, setModalImageUrl] = useState('');
+    const [sharingId, setSharingId] = useState(null);
+    const [shareFeedback, setShareFeedback] = useState(null);
+
+    useEffect(() => {
+        if (!shareFeedback) return undefined;
+        const timer = setTimeout(() => setShareFeedback(null), 2600);
+        return () => clearTimeout(timer);
+    }, [shareFeedback]);
+
     if (!user) {
         return (
             <div className="p-8 text-center text-stone-600">
@@ -129,6 +144,29 @@ const ProductoAdmin = () => {
             setMateriales(data || []);
         } catch (err) {
             console.error('Error al cargar materiales:', err);
+        }
+    };
+
+    const openImage = (producto) => {
+        if (!producto?.imagen_principal_url) return;
+        setModalImageUrl(producto.imagen_principal_url);
+    };
+
+    const closeImage = () => setModalImageUrl('');
+
+    const handleShareProducto = async (producto) => {
+        if (sharingId) return;
+        setSharingId(producto.id);
+
+        try {
+            const result = await shareProduct(producto);
+            if (result.status === 'copied') {
+                setShareFeedback({ type: 'ok', text: 'Enlace copiado. Adjunta la imagen manualmente.' });
+            } else if (result.status === 'error') {
+                setShareFeedback({ type: 'error', text: 'No se pudo compartir. Inténtalo de nuevo.' });
+            }
+        } finally {
+            setSharingId(null);
         }
     };
 
@@ -1075,17 +1113,30 @@ const ProductoAdmin = () => {
                                     <tr key={producto.id} className="hover:bg-stone-50/70 transition-colors">
                                         {/* Miniatura */}
                                         <td className="px-3.5 py-2.5 whitespace-nowrap">
-                                            <div className="h-10 w-10 rounded-lg overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => openImage(producto)}
+                                                disabled={!producto.imagen_principal_url}
+                                                title={producto.imagen_principal_url ? 'Ver imagen' : 'Sin imagen'}
+                                                className="h-10 w-10 rounded-lg overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-stone-400"
+                                            >
                                                 {producto.imagen_principal_url ? (
                                                     <img
-                                                        src={producto.imagen_principal_url}
+                                                        src={getSupabaseThumbUrl(producto.imagen_principal_url, 120)}
                                                         alt={producto.titulo}
+                                                        loading="lazy"
                                                         className="h-full w-full object-cover"
+                                                        onError={(event) => {
+                                                            const img = event.currentTarget;
+                                                            if (img.dataset.fallback) return;
+                                                            img.dataset.fallback = '1';
+                                                            img.src = producto.imagen_principal_url;
+                                                        }}
                                                     />
                                                 ) : (
                                                     <span className="text-[10px] text-stone-400">Sin foto</span>
                                                 )}
-                                            </div>
+                                            </button>
                                         </td>
 
                                         {/* Título & Novedad (sin descripción para mantener columna compacta) */}
@@ -1168,6 +1219,15 @@ const ProductoAdmin = () => {
                                                     <FaEdit />
                                                 </button>
                                                 <button
+                                                    onClick={() => handleShareProducto(producto)}
+                                                    onPointerDown={() => prefetchShareFile(producto)}
+                                                    disabled={sharingId === producto.id}
+                                                    className={`p-1 text-stone-500 hover:text-emerald-600 transition-colors ${sharingId === producto.id ? 'animate-pulse' : ''}`}
+                                                    title="Compartir con cliente"
+                                                >
+                                                    <FaShareAlt />
+                                                </button>
+                                                <button
                                                     onClick={() => handleDelete(producto.id)}
                                                     className="p-1 text-stone-400 hover:text-red-600 transition-colors"
                                                     title="Eliminar"
@@ -1212,6 +1272,22 @@ const ProductoAdmin = () => {
                     </div>
                 )}
             </div>
+
+            <ImageModal
+                isOpen={Boolean(modalImageUrl)}
+                onClose={closeImage}
+                imageUrl={modalImageUrl}
+            />
+
+            {shareFeedback && (
+                <div className="fixed bottom-4 left-0 right-0 flex justify-center px-4 pointer-events-none" style={{ zIndex: 100001 }}>
+                    <div
+                        className={`rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg ${shareFeedback.type === 'error' ? 'bg-red-600' : 'bg-stone-900'}`}
+                    >
+                        {shareFeedback.text}
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

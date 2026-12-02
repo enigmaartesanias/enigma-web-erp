@@ -128,7 +128,10 @@ const BitacoraTaller = () => {
 
     if (loading) {
         return (
-            <div className="container mx-auto px-4 py-24 text-center min-h-[50vh] flex flex-col justify-center items-center">
+            <div
+                className="container mx-auto px-4 py-24 text-center flex flex-col justify-center items-center"
+                style={{ minHeight: '50vh' }}
+            >
                 <div className="w-10 h-10 border-2 border-stone-300 border-t-stone-800 rounded-full animate-spin mb-4" />
                 <p className="text-sm tracking-widest text-stone-500 uppercase">Cargando bitácora...</p>
             </div>

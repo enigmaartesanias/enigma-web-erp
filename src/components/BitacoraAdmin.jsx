@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 import imageCompression from 'browser-image-compression';
-import { ArrowLeft, Eye, EyeOff, Trash2, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Trash2, ExternalLink, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabaseCoverUrl } from '../utils/imageUrl';
@@ -331,19 +331,22 @@ const BitacoraAdmin = () => {
                         <label className="block text-xs font-medium text-stone-600 mb-1">
                             Fotos (puedes seleccionar varias)
                         </label>
-                        <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            disabled={uploading}
-                            onChange={handleFiles}
-                            className="block w-full text-xs text-stone-500
-                            file:mr-2.5 file:py-1 file:px-2.5
-                            file:rounded-md file:border-0
-                            file:text-xs file:font-medium
-                            file:bg-stone-200/70 file:text-stone-700
-                            hover:file:bg-stone-300 transition-colors cursor-pointer"
-                        />
+                        <label
+                            className={`inline-flex items-center gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-stone-700 transition-colors ${
+                                uploading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-stone-100 cursor-pointer'
+                            }`}
+                        >
+                            <Upload size={13} />
+                            <span>{uploading ? 'Subiendo...' : 'Elegir fotos'}</span>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                disabled={uploading}
+                                onChange={handleFiles}
+                                className="hidden"
+                            />
+                        </label>
                     </div>
                 </div>
 

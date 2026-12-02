@@ -16,6 +16,8 @@ module.exports = {
         violet: colors.violet,
         sky: colors.sky,
         fuchsia: colors.fuchsia,
+        // Tailwind v2 no trae "stone"; en v3 equivale a warmGray.
+        stone: colors.warmGray,
         enigma: {
           panel: '#ffffff',
           text: '#1a1a1a',

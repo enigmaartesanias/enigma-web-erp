@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FaArrowLeft,
@@ -7,34 +7,39 @@ import {
   FaMoneyBillWave,
   FaBroom,
   FaImage,
-  FaShareAlt,
-  FaTimesCircle,
 } from 'react-icons/fa';
-import html2canvas from 'html2canvas';
 import toast, { Toaster } from 'react-hot-toast';
 import SelectorMoneda from './SelectorMoneda';
+import NotaCotizacion from './pedidos/NotaCotizacion';
+import { materialesDB } from '../utils/materialesNeonClient';
+import { tiposProductoDB } from '../utils/tiposProductoDB';
 import { MONEDAS, aMostrar, aSoles, formatear, tipoCambioValido } from '../utils/moneda';
 
 const obtenerFechaHoy = () => {
   const hoy = new Date();
   const dd = String(hoy.getDate()).padStart(2, '0');
   const mm = String(hoy.getMonth() + 1).padStart(2, '0');
-  const yy = String(hoy.getFullYear()).slice(-2);
-  return `${dd}/${mm}/${yy}`;
+  const yyyy = hoy.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
+const productoVacio = {
+  metal: '',
+  tipo_producto: '',
+  descripcion: '',
+  cantidad: '1',
+  precio: '',
 };
 
 const Cotizacion = () => {
   const [clienteNombre, setClienteNombre] = useState('');
-  const [clienteTelefono, setClienteTelefono] = useState('');
 
   const [moneda, setMoneda] = useState('PEN');
   const [tipoCambio, setTipoCambio] = useState('3.75');
 
-  const [productoActual, setProductoActual] = useState({
-    descripcion: '',
-    cantidad: '1',
-    precio: '',
-  });
+  const [metales, setMetales] = useState([]);
+  const [tipos, setTipos] = useState([]);
+  const [productoActual, setProductoActual] = useState(productoVacio);
   const [productos, setProductos] = useState([]);
 
   const [envioInput, setEnvioInput] = useState('');
@@ -42,8 +47,34 @@ const Cotizacion = () => {
   const [incluyeIgv, setIncluyeIgv] = useState(false);
 
   const [mostrarVistaJpg, setMostrarVistaJpg] = useState(false);
-  const [exportando, setExportando] = useState(false);
-  const voucherRef = useRef(null);
+
+  useEffect(() => {
+    let activo = true;
+
+    materialesDB
+      .getMetales()
+      .then((rows) => {
+        if (activo) setMetales((rows || []).map((r) => r.nombre));
+      })
+      .catch((error) => {
+        console.error('Error al cargar metales:', error);
+        toast.error('No se pudieron cargar los metales');
+      });
+
+    tiposProductoDB
+      .getAll()
+      .then((data) => {
+        if (activo) setTipos(data || []);
+      })
+      .catch((error) => {
+        console.error('Error al cargar tipos de producto:', error);
+        toast.error('No se pudieron cargar los tipos de producto');
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   const simboloActivo = (MONEDAS[moneda] || MONEDAS.PEN).simbolo;
   const tcValido = moneda === 'PEN' || tipoCambioValido(tipoCambio);
@@ -86,11 +117,20 @@ const Cotizacion = () => {
     setEnvioSoles(aSoles(val, moneda, tipoCambio));
   };
 
+  const handleProductoActualChange = (e) => {
+    const { name, value } = e.target;
+    setProductoActual((prev) => ({ ...prev, [name]: value }));
+  };
+
   const handleAgregarProducto = () => {
     const desc = productoActual.descripcion.trim();
     const cant = parseFloat(productoActual.cantidad);
     const precioIngresado = parseFloat(productoActual.precio);
 
+    if (!productoActual.metal || !productoActual.tipo_producto) {
+      toast.error('Selecciona metal y tipo de producto');
+      return;
+    }
     if (!desc || Number.isNaN(cant) || cant <= 0 || Number.isNaN(precioIngresado) || precioIngresado < 0) {
       toast.error('Completa descripción, cantidad y precio válidos');
       return;
@@ -106,12 +146,14 @@ const Cotizacion = () => {
       ...prev,
       {
         id: Date.now() + Math.random(),
+        metal: productoActual.metal,
+        tipo_producto: productoActual.tipo_producto,
         descripcion: desc,
         cantidad: cant,
         precioUnitarioSoles,
       },
     ]);
-    setProductoActual({ descripcion: '', cantidad: '1', precio: '' });
+    setProductoActual(productoVacio);
   };
 
   const handleEliminarProducto = (id) => {
@@ -120,79 +162,13 @@ const Cotizacion = () => {
 
   const handleLimpiar = () => {
     setClienteNombre('');
-    setClienteTelefono('');
-    setProductoActual({ descripcion: '', cantidad: '1', precio: '' });
+    setProductoActual(productoVacio);
     setProductos([]);
     setEnvioInput('');
     setEnvioSoles(0);
     setIncluyeIgv(false);
     setMostrarVistaJpg(false);
     toast.success('Cotización limpia');
-  };
-
-  const descargarBlob = (blob, fileName) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  const handleExportarJPG = async () => {
-    if (!voucherRef.current) return;
-    setExportando(true);
-    try {
-      const canvas = await html2canvas(voucherRef.current, {
-        scale: 3,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-      });
-
-      const fileName = `Cotizacion_Enigma_${moneda}_${Date.now()}.jpg`;
-
-      canvas.toBlob(
-        async (blob) => {
-          if (!blob) {
-            toast.error('Error al generar la imagen');
-            setExportando(false);
-            return;
-          }
-
-          const file = new File([blob], fileName, { type: 'image/jpeg' });
-
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            try {
-              await navigator.share({
-                files: [file],
-                title: 'Cotización Enigma Artesanías',
-                text: clienteNombre.trim()
-                  ? `Cotización para ${clienteNombre.trim()}`
-                  : 'Cotización Enigma Artesanías',
-              });
-              toast.success('Compartido con éxito');
-            } catch (e) {
-              if (e.name !== 'AbortError') {
-                descargarBlob(blob, fileName);
-              }
-            }
-          } else {
-            descargarBlob(blob, fileName);
-            toast.success('Imagen descargada');
-          }
-          setExportando(false);
-        },
-        'image/jpeg',
-        1.0
-      );
-    } catch (error) {
-      console.error('Error exportando cotización:', error);
-      toast.error('Error al exportar cotización');
-      setExportando(false);
-    }
   };
 
   const puedeGenerarJpg = productos.length > 0 && tcValido;
@@ -253,23 +229,13 @@ const Cotizacion = () => {
             <label className="text-xs font-bold text-gray-700 uppercase tracking-widest block">
               Cliente (Opcional)
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="text"
-                value={clienteNombre}
-                onChange={(e) => setClienteNombre(e.target.value)}
-                placeholder="Nombre del cliente..."
-                className="w-full h-11 bg-gray-50 rounded-xl px-4 text-sm font-medium text-gray-900 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none placeholder-gray-400"
-              />
-              <input
-                type="tel"
-                inputMode="tel"
-                value={clienteTelefono}
-                onChange={(e) => setClienteTelefono(e.target.value)}
-                placeholder="Teléfono (opcional)..."
-                className="w-full h-11 bg-gray-50 rounded-xl px-4 text-sm font-medium text-gray-900 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none placeholder-gray-400"
-              />
-            </div>
+            <input
+              type="text"
+              value={clienteNombre}
+              onChange={(e) => setClienteNombre(e.target.value)}
+              placeholder="Nombre del cliente..."
+              className="w-full h-11 bg-gray-50 rounded-xl px-4 text-sm font-medium text-gray-900 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none placeholder-gray-400"
+            />
           </div>
 
           <hr className="border-gray-100" />
@@ -280,25 +246,53 @@ const Cotizacion = () => {
               Añadir Producto
             </label>
             <div className="bg-gray-50 rounded-2xl p-3 ring-1 ring-gray-200 space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  name="metal"
+                  value={productoActual.metal}
+                  onChange={handleProductoActualChange}
+                  className="w-full h-11 bg-white rounded-lg px-3 text-xs font-medium border-none ring-1 ring-gray-200 text-gray-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                >
+                  <option value="">Metal...</option>
+                  {metales.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  name="tipo_producto"
+                  value={productoActual.tipo_producto}
+                  onChange={handleProductoActualChange}
+                  className="w-full h-11 bg-white rounded-lg px-3 text-xs font-medium border-none ring-1 ring-gray-200 text-gray-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                >
+                  <option value="">Tipo...</option>
+                  {tipos.map((t) => (
+                    <option key={t.id} value={t.nombre}>
+                      {t.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <input
                 type="text"
+                name="descripcion"
                 value={productoActual.descripcion}
-                onChange={(e) =>
-                  setProductoActual((prev) => ({ ...prev, descripcion: e.target.value }))
-                }
-                placeholder="Descripción (Ej. Pulsera artesanal)"
+                onChange={handleProductoActualChange}
+                placeholder="Descripción (Ej. Anillo talla 7 con piedra ónix)"
                 className="w-full h-11 bg-white rounded-lg px-3 text-xs sm:text-sm font-medium border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 text-gray-800 outline-none"
               />
+
               <div className="flex gap-2">
                 <input
                   type="number"
                   inputMode="decimal"
                   min="1"
                   step="1"
+                  name="cantidad"
                   value={productoActual.cantidad}
-                  onChange={(e) =>
-                    setProductoActual((prev) => ({ ...prev, cantidad: e.target.value }))
-                  }
+                  onChange={handleProductoActualChange}
                   placeholder="Cant."
                   className="w-20 sm:w-24 h-11 bg-white rounded-lg px-3 text-center text-sm font-medium border-none ring-1 ring-gray-200 text-gray-900 flex-shrink-0 outline-none"
                 />
@@ -311,12 +305,11 @@ const Cotizacion = () => {
                     inputMode="decimal"
                     step="0.01"
                     min="0"
+                    name="precio"
                     value={productoActual.precio}
-                    onChange={(e) =>
-                      setProductoActual((prev) => ({ ...prev, precio: e.target.value }))
-                    }
+                    onChange={handleProductoActualChange}
                     placeholder="Precio"
-                    className="w-full h-11 bg-white rounded-lg pl-8 pr-3 text-sm font-bold text-gray-800 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full h-11 bg-white rounded-lg pl-8 pr-3 text-sm font-semibold text-gray-800 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none"
                   />
                 </div>
                 <button
@@ -338,15 +331,15 @@ const Cotizacion = () => {
                     className="flex justify-between items-center bg-white p-3 rounded-xl border border-gray-200 shadow-sm"
                   >
                     <div className="flex-1 min-w-0 pr-3">
-                      <p className="text-xs sm:text-sm font-bold text-gray-800 truncate">
-                        {p.cantidad}x {p.descripcion}
+                      <p className="text-xs sm:text-sm font-semibold text-gray-800 truncate">
+                        {p.tipo_producto} - {p.descripcion}
                       </p>
                       <p className="text-xs text-gray-500">
-                        {formatear(p.precioUnitarioSoles, moneda, tipoCambio)} c/u
+                        {p.cantidad}x {p.metal} @ {formatear(p.precioUnitarioSoles, moneda, tipoCambio)} c/u
                       </p>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                      <span className="text-sm font-black text-blue-700">
+                      <span className="text-sm font-semibold text-blue-700">
                         {formatear(p.cantidad * p.precioUnitarioSoles, moneda, tipoCambio)}
                       </span>
                       <button
@@ -384,7 +377,7 @@ const Cotizacion = () => {
                   value={envioInput}
                   onChange={handleEnvioChange}
                   placeholder="0.00"
-                  className="w-full h-11 bg-gray-50 rounded-xl pl-8 pr-3 text-sm font-bold text-gray-800 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="w-full h-11 bg-gray-50 rounded-xl pl-8 pr-3 text-sm font-semibold text-gray-800 border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
             </div>
@@ -419,50 +412,30 @@ const Cotizacion = () => {
                 Agrega al menos un producto para ver el resumen.
               </p>
             ) : (
-              <div className="space-y-2 text-xs text-gray-600 font-medium">
-                {productos.map((p) => (
-                  <div key={p.id} className="flex justify-between gap-2 text-gray-700">
-                    <span className="truncate">
-                      {p.cantidad}x {p.descripcion}
-                    </span>
-                    <span className="font-semibold text-gray-900 whitespace-nowrap">
-                      {formatear(p.cantidad * p.precioUnitarioSoles, moneda, tipoCambio)}
+              <div className="space-y-1.5 text-xs text-gray-600">
+                {envioSoles > 0 && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>Envío</span>
+                    <span className="font-medium text-gray-800">
+                      {formatear(envioSoles, moneda, tipoCambio)}
                     </span>
                   </div>
-                ))}
+                )}
 
-                <div className="border-t border-gray-100 pt-2 space-y-1.5">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span className="font-semibold text-gray-800">
-                      {formatear(subtotalSoles, moneda, tipoCambio)}
+                {incluyeIgv && igvSoles > 0 && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>IGV (18%)</span>
+                    <span className="font-medium text-gray-800">
+                      {formatear(igvSoles, moneda, tipoCambio)}
                     </span>
                   </div>
-
-                  {envioSoles > 0 && (
-                    <div className="flex justify-between text-blue-600">
-                      <span>Envío</span>
-                      <span className="font-semibold">
-                        {formatear(envioSoles, moneda, tipoCambio)}
-                      </span>
-                    </div>
-                  )}
-
-                  {incluyeIgv && igvSoles > 0 && (
-                    <div className="flex justify-between text-gray-600">
-                      <span>IGV (18%)</span>
-                      <span className="font-semibold">
-                        {formatear(igvSoles, moneda, tipoCambio)}
-                      </span>
-                    </div>
-                  )}
-                </div>
+                )}
 
                 <div className="flex justify-between items-end pt-3 border-t border-dashed border-gray-200">
                   <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
                     TOTAL
                   </span>
-                  <span className="text-xl font-black text-blue-700">
+                  <span className="text-xl font-semibold text-blue-700">
                     {formatear(totalSoles, moneda, tipoCambio)}
                   </span>
                 </div>
@@ -486,160 +459,20 @@ const Cotizacion = () => {
         </div>
       </div>
 
-      {/* MODAL DE VISTA PREVIA Y EXPORTACIÓN JPG */}
-      {mostrarVistaJpg && (
-        <div
-          className="fixed inset-0 overflow-y-auto h-full w-full flex items-center justify-center p-4"
-          style={{
-            zIndex: 100,
-            backgroundColor: 'rgba(9, 9, 12, 0.78)',
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
-          }}
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl w-full flex flex-col relative overflow-hidden"
-            style={{ maxWidth: '420px' }}
-          >
-            {/* BARRA SUPERIOR DE ACCIONES */}
-            <div className="px-5 py-3.5 flex justify-between items-center bg-gray-50 border-b border-gray-100">
-              <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">
-                Vista Previa Cotización
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportarJPG}
-                  disabled={exportando}
-                  className="h-8 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
-                  title="Compartir o Descargar JPG"
-                >
-                  <FaShareAlt size={11} />
-                  <span>{exportando ? 'Generando...' : 'Compartir'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMostrarVistaJpg(false)}
-                  className="h-8 w-8 bg-gray-200 text-gray-600 rounded-full flex items-center justify-center hover:bg-gray-300 transition-colors"
-                >
-                  <FaTimesCircle size={15} />
-                </button>
-              </div>
-            </div>
-
-            {/* CONTENIDO EXPORTABLE EN JPG */}
-            <div className="p-6 bg-white select-none" ref={voucherRef}>
-              {/* ENCABEZADO DE MARCA */}
-              <div className="text-center pb-3 border-b border-gray-200">
-                <h2 className="text-xl font-black tracking-widest text-gray-900 font-serif leading-tight">
-                  ENIGMA
-                </h2>
-                <p
-                  className="uppercase tracking-widest text-gray-500 font-medium mt-0.5"
-                  style={{ fontSize: '10px' }}
-                >
-                  artesanías y accesorios
-                </p>
-              </div>
-
-              <div className="pt-4 space-y-4">
-                {/* Etiqueta y Fecha */}
-                <div className="flex justify-between items-start">
-                  <div>
-                    <div
-                      className="inline-block bg-blue-50 text-blue-800 font-bold px-2 py-0.5 rounded border border-blue-200 uppercase tracking-wider mb-1"
-                      style={{ fontSize: '9px' }}
-                    >
-                      Cotización
-                    </div>
-                    <h3 className="text-xs font-bold font-mono tracking-wide text-gray-800 uppercase">
-                      PRESUPUESTO ({moneda})
-                    </h3>
-                  </div>
-                  <span className="text-xs font-mono font-bold text-gray-500">{fechaHoy}</span>
-                </div>
-
-                {/* Datos de Cliente (si hay) */}
-                {(clienteNombre.trim() || clienteTelefono.trim()) && (
-                  <div className="border-b border-gray-100 pb-3">
-                    <span
-                      className="font-bold text-gray-400 uppercase tracking-wider block"
-                      style={{ fontSize: '10px' }}
-                    >
-                      Cliente
-                    </span>
-                    {clienteNombre.trim() && (
-                      <p className="text-sm font-semibold text-gray-900">{clienteNombre.trim()}</p>
-                    )}
-                    {clienteTelefono.trim() && (
-                      <p className="text-xs text-gray-500">{clienteTelefono.trim()}</p>
-                    )}
-                  </div>
-                )}
-
-                {/* Lista de Productos */}
-                <div className="space-y-2.5 py-1">
-                  {productos.map((p) => (
-                    <div key={p.id} className="flex justify-between items-start text-xs">
-                      <div className="pr-3 leading-snug">
-                        <span className="font-bold text-gray-900">{p.cantidad}x </span>
-                        <span className="text-gray-800">{p.descripcion}</span>
-                      </div>
-                      <span className="font-bold text-gray-900 whitespace-nowrap">
-                        {formatear(p.cantidad * p.precioUnitarioSoles, moneda, tipoCambio)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Desglose y Total */}
-                <div className="border-t border-gray-200 pt-3 space-y-2">
-                  <div className="flex justify-between text-xs text-gray-600">
-                    <span>Subtotal</span>
-                    <span className="font-semibold text-gray-800">
-                      {formatear(subtotalSoles, moneda, tipoCambio)}
-                    </span>
-                  </div>
-
-                  {envioSoles > 0 && (
-                    <div className="flex justify-between text-xs text-blue-700">
-                      <span>Envío</span>
-                      <span className="font-semibold">
-                        {formatear(envioSoles, moneda, tipoCambio)}
-                      </span>
-                    </div>
-                  )}
-
-                  {incluyeIgv && igvSoles > 0 && (
-                    <div className="flex justify-between text-xs text-gray-600">
-                      <span>IGV (18%)</span>
-                      <span className="font-semibold">
-                        {formatear(igvSoles, moneda, tipoCambio)}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex justify-between items-baseline pt-2 border-t border-dashed border-gray-200">
-                    <span className="text-xs font-bold text-gray-900 uppercase tracking-wide">
-                      TOTAL
-                    </span>
-                    <span className="text-base font-black text-gray-900">
-                      {formatear(totalSoles, moneda, tipoCambio)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Pie */}
-                <div className="pt-2 text-center border-t border-gray-100">
-                  <p className="text-gray-400 font-medium" style={{ fontSize: '10px' }}>
-                    Cotización referencial · Enigma Artesanías
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <NotaCotizacion
+        isOpen={mostrarVistaJpg}
+        cotizacion={{
+          clienteNombre,
+          fecha: fechaHoy,
+          productos,
+          moneda,
+          tipoCambio,
+          envioSoles,
+          igvSoles,
+          totalSoles,
+        }}
+        onClose={() => setMostrarVistaJpg(false)}
+      />
     </div>
   );
 };

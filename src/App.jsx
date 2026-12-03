@@ -16,6 +16,7 @@ import DashboardMaster from './pages/DashboardMaster';
 import CompartirPrecios from './pages/CompartirPrecios';
 import ColeccionCobre from './pages/ColeccionCobre';
 import StockPage from './pages/StockPage';
+import BitacoraTaller from './pages/BitacoraTaller';
 import AndruDonaldsCollection from './pages/AndruDonaldsCollection';
 import ElOficioEditorial from './views/ElOficioEditorial';
 
@@ -41,6 +42,7 @@ import Pedidos from './components/Pedidos';
 import ReportePedidos from './components/ReportePedidos';
 import ReporteCodigosQR from './components/ReporteCodigosQR';
 import AndruDonaldsAdmin from './components/AndruDonaldsAdmin';
+import BitacoraAdmin from './components/BitacoraAdmin';
 
 // Módulos
 import InventarioHome from './modules/inventario/pages/InventarioHome';
@@ -75,7 +77,10 @@ const MainContent = () => {
     const isAdmin = location.pathname.startsWith('/admin');
 
     useEffect(() => {
-        if (!location.pathname.startsWith('/producto/')) {
+        if (
+            !location.pathname.startsWith('/producto/') &&
+            !location.pathname.startsWith('/bitacora')
+        ) {
             document.title = 'Enigma Artesanías y Accesorios - Joyería Artesanal Peruana';
         }
     }, [location.pathname]);
@@ -117,6 +122,7 @@ const MainContent = () => {
                 <Route path="/el-oficio" element={<ElOficioEditorial />} />
                 <Route path="/cobre" element={<ColeccionCobre />} />
                 <Route path="/stock" element={<StockPage />} />
+                <Route path="/bitacora" element={<BitacoraTaller />} />
                 <Route path="/carrusel" element={<PublicCarousel />} />
                 <Route path="/andru-donalds" element={<AndruDonaldsCollection />} />
                 <Route path="/producto/:id" element={<ProductoDetalle />} />
@@ -136,6 +142,7 @@ const MainContent = () => {
                 <Route path="/admin/reportes" element={<PrivateRoute><ReportePedidos /></PrivateRoute>} />
                 <Route path="/admin/codigos-qr" element={<PrivateRoute><ReporteCodigosQR /></PrivateRoute>} />
                 <Route path="/admin/andru-donalds" element={<PrivateRoute><AndruDonaldsAdmin /></PrivateRoute>} />
+                <Route path="/admin/bitacora" element={<PrivateRoute><BitacoraAdmin /></PrivateRoute>} />
                 <Route path="/inventario-home" element={<PrivateRoute><InventarioHome /></PrivateRoute>} />
                 <Route path="/produccion" element={<PrivateRoute><Produccion /></PrivateRoute>} />
                 <Route path="/produccion-reporte" element={<PrivateRoute><ProduccionReporte /></PrivateRoute>} />

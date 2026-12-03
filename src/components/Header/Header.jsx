@@ -419,6 +419,12 @@ const Header = () => {
                         <MetalRow label="Plata" plusColor={C.textPlata} metal="Plata" />
                     </div>
 
+                    {/* BITÁCORA */}
+                    <div style={{ borderTop: `1px solid ${C.bordes}`, paddingTop: 12, marginBottom: 14 }}>
+                        <span style={groupLabel}>Bitácora</span>
+                        <NavRow path="/bitacora" label="Bitácora de Taller" hasDivider={false} />
+                    </div>
+
                     {/* NOSOTROS */}
                     <div style={{ borderTop: `1px solid ${C.bordes}`, paddingTop: 12, marginBottom: 8 }}>
                         <span style={groupLabel}>Nosotros</span>

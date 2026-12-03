@@ -6,10 +6,14 @@ import { getSupabaseResizedUrl } from './imageUrl';
 
 export const SITE_URL = 'https://artesaniasenigma.com';
 
-const MAX_SIZE = 600;          // lado mayor de la imagen compartida
-const JPEG_QUALITY = 0.72;     // calidad inicial
-const RETRY_QUALITY = 0.6;     // si el archivo queda muy pesado
-const MAX_BYTES = 120 * 1024;  // objetivo máximo del archivo
+const MAX_SIZE = 800;          // lado mayor al solicitar miniatura
+const CANVAS_W = 800;          // proporción 4:3: evita recorte en burbuja de WhatsApp
+const CANVAS_H = 600;
+const FRAME_INSET = 16;        // margen exterior antes del marco lineal negro
+const INNER_PAD = 36;          // aire interior entre el marco y la pieza
+const JPEG_QUALITY = 0.8;      // calidad nítida para WhatsApp
+const RETRY_QUALITY = 0.68;    // si el archivo supera el peso objetivo
+const MAX_BYTES = 140 * 1024;  // objetivo máximo del archivo
 
 // Caché por URL: si cambias la foto, la URL cambia y no se reutiliza la anterior.
 const fileCache = new Map();
@@ -53,22 +57,34 @@ const renderShareFile = async (sourceUrl, producto) => {
         throw new Error('La imagen no tiene dimensiones válidas');
     }
 
-    // Nunca se agranda: si la original es más pequeña, se respeta su tamaño.
-    const scale = Math.min(1, MAX_SIZE / Math.max(naturalWidth, naturalHeight));
-    const width = Math.max(1, Math.round(naturalWidth * scale));
-    const height = Math.max(1, Math.round(naturalHeight * scale));
+    const maxW = CANVAS_W - INNER_PAD * 2;
+    const maxH = CANVAS_H - INNER_PAD * 2;
+    const scale = Math.min(maxW / naturalWidth, maxH / naturalHeight);
+    const drawW = Math.max(1, Math.round(naturalWidth * scale));
+    const drawH = Math.max(1, Math.round(naturalHeight * scale));
+    const offsetX = Math.round((CANVAS_W - drawW) / 2);
+    const offsetY = Math.round((CANVAS_H - drawH) / 2);
 
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = CANVAS_W;
+    canvas.height = CANVAS_H;
 
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas no disponible');
 
-    // JPEG no admite transparencia: se rellena en blanco.
+    // Fondo blanco completo + imagen centrada sin recortar + marco lineal negro
     context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, width, height);
-    context.drawImage(image, 0, 0, width, height);
+    context.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    context.drawImage(image, offsetX, offsetY, drawW, drawH);
+
+    context.strokeStyle = '#18181b';
+    context.lineWidth = 1.5;
+    context.strokeRect(
+        FRAME_INSET + 0.5,
+        FRAME_INSET + 0.5,
+        CANVAS_W - FRAME_INSET * 2 - 1,
+        CANVAS_H - FRAME_INSET * 2 - 1
+    );
 
     let blob = await canvasToBlob(canvas, JPEG_QUALITY);
     if (blob && blob.size > MAX_BYTES) {

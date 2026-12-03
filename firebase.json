@@ -43,6 +43,18 @@
         "destination": "/robots.txt"
       },
       {
+        "source": "/api/og-image",
+        "function": "ogImage"
+      },
+      {
+        "source": "/api/share/product/:id",
+        "function": "shareProduct"
+      },
+      {
+        "source": "/producto/:id",
+        "function": "shareProduct"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
@@ -93,5 +105,8 @@
         ]
       }
     ]
+  },
+  "functions": {
+    "source": "functions"
   }
 }

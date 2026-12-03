@@ -8,8 +8,10 @@
   "main": "index.js",
   "dependencies": {
     "@supabase/supabase-js": "^2.50.5",
+    "enigmaweb2025": "file:..",
     "firebase-admin": "^13.1.0",
-    "firebase-functions": "^7.4.0"
+    "firebase-functions": "^7.4.0",
+    "sharp": "^0.33.5"
   },
   "private": true
 }

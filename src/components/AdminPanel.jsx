@@ -3,7 +3,7 @@ import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen } from 'lucide-react';
+import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen, FileText } from 'lucide-react';
 
 import logoBlanco from '../assets/logo-blanco.png';
 
@@ -65,6 +65,13 @@ const AdminPanel = () => {
       desc: 'Fotos de encargos, pruebas y piezas en proceso.',
       icon: NotebookPen,
       accent: '#F472B6'
+    },
+    {
+      to: '/admin/cotizacion',
+      title: 'Cotizaciones',
+      desc: 'Crea presupuestos rápidos en soles o dólares y exporta JPG.',
+      icon: FileText,
+      accent: '#60A5FA'
     }
   ];
 

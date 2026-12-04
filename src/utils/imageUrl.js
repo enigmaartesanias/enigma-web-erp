@@ -35,6 +35,7 @@ export const getSupabaseThumbUrl = (url, size = 160) =>
 export const getSupabaseResizedUrl = (url, width = 600) =>
     buildRenderUrl(url, {
         width,
+        resize: 'contain',
         quality: 70,
     });
 

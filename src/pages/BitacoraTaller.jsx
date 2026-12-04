@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ImageModal from '../components/ImageModal';
+import ImageLightbox from '../components/ImageLightbox';
 import { getSupabaseCoverUrl, getSupabaseResizedUrl } from '../utils/imageUrl';
 import {
     BITACORA_CATEGORIAS,
@@ -301,7 +301,7 @@ const BitacoraTaller = () => {
                 </div>
             )}
 
-            <ImageModal
+            <ImageLightbox
                 isOpen={Boolean(modalImageUrl)}
                 onClose={() => setModalImageUrl('')}
                 imageUrl={modalImageUrl}

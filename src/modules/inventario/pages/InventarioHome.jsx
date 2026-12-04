@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
     Package, ShoppingCart, Hammer, BarChart3, FileText,
     ClipboardList, Users, Database, QrCode,
-    Receipt, Tag, History, RefreshCw, PenTool, ChevronDown, ArrowLeft, ExternalLink
+    Receipt, Tag, History, RefreshCw, ChevronDown, ArrowLeft, ExternalLink
 } from 'lucide-react';
 import { FaChartLine, FaMoneyBillWave } from 'react-icons/fa';
 import { pedidosDB } from '../../../utils/pedidosNeonClient';
@@ -120,15 +120,6 @@ export default function InventarioHome() {
             items: [
                 { label: 'GASTOS', sub: 'Fijos y variables', path: '/gastos', icon: Receipt, accent: '#C084FC' },
                 { label: 'CUENTAS POR COBRAR', id: 'deudas', sub: 'Gestión de créditos', path: '/cuentas-por-cobrar', icon: FileText, accent: '#9CA3AF' }
-            ]
-        },
-        {
-            id: 'herramientas',
-            title: 'ATENCIÓN Y VENTAS VIP',
-            icon: PenTool,
-            accent: '#818CF8',
-            items: [
-                { label: 'COTIZADOR AUTOR', sub: 'Propuestas de diseño', path: '/cotizador', icon: PenTool, accent: '#818CF8' }
             ]
         }
     ];

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import sharp from 'sharp';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,7 +54,10 @@ const injectMetaTags = (html, meta) => {
   
   // Metadatos adicionales para WhatsApp/FB
   if (!modifiedHtml.includes('property="og:image:width"')) {
-    modifiedHtml = modifiedHtml.replace('</head>', `<meta property="og:image:width" content="800" />\n<meta property="og:image:height" content="800" />\n<meta property="og:image:secure_url" content="${meta.image}" />\n</head>`);
+    modifiedHtml = modifiedHtml.replace('</head>', `<meta property="og:image:width" content="1200" />\n<meta property="og:image:height" content="630" />\n<meta property="og:image:type" content="image/jpeg" />\n<meta property="og:image:secure_url" content="${meta.image}" />\n</head>`);
+  } else {
+    modifiedHtml = modifiedHtml.replace(/<meta[^>]*?property="og:image:width"[^>]*?>/is, `<meta property="og:image:width" content="1200" />`);
+    modifiedHtml = modifiedHtml.replace(/<meta[^>]*?property="og:image:height"[^>]*?>/is, `<meta property="og:image:height" content="630" />`);
   }
   
   if (modifiedHtml.includes('name="twitter:image"')) {
@@ -81,8 +85,9 @@ const generateFallbackHtml = (meta) => `
     <meta property="og:title" content="${meta.title}" />
     <meta property="og:description" content="${meta.description}" />
     <meta property="og:image" content="${meta.image}" />
-    <meta property="og:image:width" content="800" />
-    <meta property="og:image:height" content="800" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:secure_url" content="${meta.image}" />
     <meta property="og:url" content="${meta.url}" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -133,7 +138,7 @@ export const shareProduct = onRequest({ cors: true, invoker: "public" }, async (
     const meta = {
       title: `${producto.titulo} | Enigma Joyería de Autor`,
       description,
-      image: getAbsoluteUrl(producto.imagen_principal_url),
+      image: `https://artesaniasenigma.com/api/og-image?id=${producto.id}`,
       url: `https://artesaniasenigma.com/producto/${producto.id}`
     };
 
@@ -149,6 +154,62 @@ export const shareProduct = onRequest({ cors: true, invoker: "public" }, async (
   } catch (err) {
     console.error("Error en la función shareProduct:", err);
     return res.status(500).send("Error interno del servidor");
+  }
+});
+
+export const ogImage = onRequest({ cors: true, invoker: "public", memory: "512MiB" }, async (req, res) => {
+  try {
+    const id = req.query.id;
+    if (!id) {
+      return res.status(400).send("Falta el ID del producto");
+    }
+
+    const { data: producto, error } = await supabase
+      .from('productos')
+      .select('imagen_principal_url')
+      .eq('id', id)
+      .single();
+
+    const imageUrl = getAbsoluteUrl(producto?.imagen_principal_url);
+    if (error || !producto || !imageUrl) {
+      return res.redirect('https://artesaniasenigma.com/logo2.png');
+    }
+
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+      return res.redirect(imageUrl);
+    }
+
+    const inputBuffer = Buffer.from(await response.arrayBuffer());
+
+    // Redimensiona manteniendo la proporción dentro de 1120x550 y centra en lienzo blanco 1200x630
+    const resizedBuffer = await sharp(inputBuffer)
+      .rotate()
+      .resize(1120, 550, {
+        fit: 'contain',
+        background: { r: 255, g: 255, b: 255, alpha: 1 }
+      })
+      .flatten({ background: { r: 255, g: 255, b: 255 } })
+      .toBuffer();
+
+    const finalBuffer = await sharp({
+      create: {
+        width: 1200,
+        height: 630,
+        channels: 3,
+        background: { r: 255, g: 255, b: 255 }
+      }
+    })
+      .composite([{ input: resizedBuffer, gravity: 'center' }])
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+
+    res.setHeader("Content-Type", "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800");
+    return res.status(200).send(finalBuffer);
+  } catch (err) {
+    console.error("Error generando ogImage:", err);
+    return res.redirect('https://artesaniasenigma.com/logo2.png');
   }
 });
 

@@ -43,6 +43,7 @@ import ReportePedidos from './components/ReportePedidos';
 import ReporteCodigosQR from './components/ReporteCodigosQR';
 import AndruDonaldsAdmin from './components/AndruDonaldsAdmin';
 import BitacoraAdmin from './components/BitacoraAdmin';
+import Cotizacion from './components/Cotizacion';
 
 // Módulos
 import InventarioHome from './modules/inventario/pages/InventarioHome';
@@ -143,6 +144,7 @@ const MainContent = () => {
                 <Route path="/admin/codigos-qr" element={<PrivateRoute><ReporteCodigosQR /></PrivateRoute>} />
                 <Route path="/admin/andru-donalds" element={<PrivateRoute><AndruDonaldsAdmin /></PrivateRoute>} />
                 <Route path="/admin/bitacora" element={<PrivateRoute><BitacoraAdmin /></PrivateRoute>} />
+                <Route path="/admin/cotizacion" element={<PrivateRoute><Cotizacion /></PrivateRoute>} />
                 <Route path="/inventario-home" element={<PrivateRoute><InventarioHome /></PrivateRoute>} />
                 <Route path="/produccion" element={<PrivateRoute><Produccion /></PrivateRoute>} />
                 <Route path="/produccion-reporte" element={<PrivateRoute><ProduccionReporte /></PrivateRoute>} />

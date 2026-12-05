@@ -1,19 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaArrowLeft, FaPlus, FaTrash, FaSave, FaTimes } from 'react-icons/fa';
 import { comprasDB, generarCodigoCompra } from '../../../utils/comprasClient';
 import { comprasItemsDB } from '../../../utils/comprasItemsClient';
-import { proveedoresDB } from '../../../utils/proveedoresNeonClient';
-import ModalProveedorRapido from '../../../components/ModalProveedorRapido';
 import toast, { Toaster } from 'react-hot-toast';
 
 export default function RegistroCompras() {
     const navigate = useNavigate();
 
     // Estado del formulario
-    const [proveedores, setProveedores] = useState([]);
     const [formData, setFormData] = useState({
-        proveedor_id: '',
         observaciones: ''
     });
 
@@ -22,24 +18,7 @@ export default function RegistroCompras() {
         { nombre_item: '', cantidad: '', costo_unitario: '', subtotal: 0 }
     ]);
 
-    // Estado del modal
-    const [showModalProveedor, setShowModalProveedor] = useState(false);
     const [saving, setSaving] = useState(false);
-
-    // Cargar proveedores al montar
-    useEffect(() => {
-        loadProveedores();
-    }, []);
-
-    const loadProveedores = async () => {
-        try {
-            const data = await proveedoresDB.getAll();
-            setProveedores(data);
-        } catch (error) {
-            console.error('Error cargando proveedores:', error);
-            toast.error('Error al cargar proveedores');
-        }
-    };
 
     // Manejar cambios en cabecera
     const handleChange = (e) => {
@@ -85,22 +64,8 @@ export default function RegistroCompras() {
         return items.reduce((sum, item) => sum + (parseFloat(item.subtotal) || 0), 0);
     };
 
-    // Manejar creación de proveedor
-    const handleProveedorCreado = (nuevoProveedor) => {
-        setProveedores(prev => [...prev, nuevoProveedor]);
-        setFormData(prev => ({
-            ...prev,
-            proveedor_id: nuevoProveedor.id
-        }));
-    };
-
     // Validar formulario
     const validarFormulario = () => {
-        if (!formData.proveedor_id) {
-            toast.error('Debe seleccionar un proveedor');
-            return false;
-        }
-
         // Validar que haya al menos un item válido
         const itemsValidos = items.filter(item =>
             item.nombre_item.trim() &&
@@ -128,12 +93,11 @@ export default function RegistroCompras() {
         try {
             // 1. Crear cabecera de compra
             const codigoCompra = generarCodigoCompra();
-            const total = calcularTotal();
 
             const compra = await comprasDB.create({
                 codigo_compra: codigoCompra,
                 fecha_compra: new Date().toISOString(),
-                proveedor_id: formData.proveedor_id,
+                proveedor_id: null,
                 observaciones: formData.observaciones || null
             });
 
@@ -156,7 +120,7 @@ export default function RegistroCompras() {
             toast.success(`Compra ${codigoCompra} registrada exitosamente`);
 
             // Limpiar formulario
-            setFormData({ proveedor_id: '', observaciones: '' });
+            setFormData({ observaciones: '' });
             setItems([{ nombre_item: '', cantidad: '', costo_unitario: '', subtotal: 0 }]);
 
         } catch (error) {
@@ -192,37 +156,6 @@ export default function RegistroCompras() {
                         {/* Información de la Compra */}
                         <div className="bg-gray-50 rounded-lg p-4 space-y-3">
                             <h2 className="text-sm font-medium text-gray-700 mb-2">Información de la Compra</h2>
-
-                            {/* Proveedor */}
-                            <div>
-                                <label className="block text-xs font-medium text-gray-600 mb-1">
-                                    Proveedor <span className="text-red-500">*</span>
-                                </label>
-                                <div className="flex gap-2">
-                                    <select
-                                        name="proveedor_id"
-                                        value={formData.proveedor_id}
-                                        onChange={handleChange}
-                                        className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        required
-                                    >
-                                        <option value="">Seleccionar proveedor...</option>
-                                        {proveedores.map(prov => (
-                                            <option key={prov.id} value={prov.id}>
-                                                {prov.nombre}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowModalProveedor(true)}
-                                        className="px-3 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
-                                        title="Crear proveedor rápido"
-                                    >
-                                        <FaPlus size={14} />
-                                    </button>
-                                </div>
-                            </div>
 
                             {/* Observaciones */}
                             <div>
@@ -351,13 +284,6 @@ export default function RegistroCompras() {
                     </form>
                 </div>
             </div>
-
-            {/* Modal de Proveedor Rápido */}
-            <ModalProveedorRapido
-                isOpen={showModalProveedor}
-                onClose={() => setShowModalProveedor(false)}
-                onProveedorCreado={handleProveedorCreado}
-            />
         </div>
     );
 }

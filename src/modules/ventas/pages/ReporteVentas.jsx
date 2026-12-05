@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
 import { ventasDB } from '../../../utils/ventasClient';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { FaArrowLeft, FaCalendar, FaChartLine, FaDollarSign, FaFileInvoice, FaFilter, FaBan, FaEye, FaExclamationTriangle, FaImage, FaMoneyBillWave, FaSlidersH, FaTimes } from 'react-icons/fa';
@@ -10,7 +9,6 @@ import html2canvas from 'html2canvas';
 import ModalRegistrarPagoSimple from '../components/ModalRegistrarPagoSimple';
 
 export default function ReporteVentas() {
-    const navigate = useNavigate();
     const [ventas, setVentas] = useState([]);
     const [loading, setLoading] = useState(true);
     const [fechaInicio, setFechaInicio] = useState('2026-01-01');
@@ -121,7 +119,11 @@ export default function ReporteVentas() {
             const detalles = anularModal.venta.detalles || [];
             for (const item of detalles) {
                 if (item.producto_id) {
-                    await productosExternosDB.ajustarStock(item.producto_id, +item.cantidad);
+                    await productosExternosDB.registrarDevolucion(
+                        item.producto_id,
+                        Number(item.cantidad) || 0,
+                        anularModal.venta.id
+                    );
                 }
             }
 
@@ -799,7 +801,7 @@ export default function ReporteVentas() {
                                         <div className="mt-3 border-t pt-2">
                                             <p className="text-xs font-semibold text-gray-700 mb-2">📋 Historial de Pagos</p>
                                             <div className="space-y-1">
-                                                {historialPagos.map((pago, idx) => (
+                                                {historialPagos.map((pago) => (
                                                     <div key={pago.id} className="flex justify-between items-center bg-gray-50 px-2 py-1 rounded text-xs">
                                                         <div className="flex-1 text-left text-gray-600">
                                                             <span>

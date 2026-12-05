@@ -34,7 +34,6 @@ const DEFAULT_FORM_DATA = {
     imagen3_url: '',
     precio: '',
     price_offer: '',
-    precio_internacional_base: '',
     slug: '',
     orden: 0,
     activo: true,
@@ -268,7 +267,6 @@ const ProductoAdmin = () => {
                 precio: precioParsed,
                 precio_local: precioParsed,
                 price_offer: formData.price_offer !== '' && formData.price_offer !== null ? parseFloat(formData.price_offer) : null,
-                precio_internacional_base: formData.precio_internacional_base !== '' && formData.precio_internacional_base !== null ? parseFloat(formData.precio_internacional_base) : null,
                 stock_quantity: isReadyToShip ? stockQty : 0,
                 weight_grams: formData.weight_grams !== '' && formData.weight_grams !== null ? parseFloat(formData.weight_grams) : null,
                 is_ready_to_ship: isReadyToShip,
@@ -352,7 +350,6 @@ const ProductoAdmin = () => {
                 ? producto.precio_local
                 : (producto.precio !== null && producto.precio !== undefined ? producto.precio : ''),
             price_offer: producto.price_offer !== null && producto.price_offer !== undefined ? producto.price_offer : '',
-            precio_internacional_base: producto.precio_internacional_base !== null && producto.precio_internacional_base !== undefined ? producto.precio_internacional_base : '',
             slug: producto.slug || '',
             orden: producto.orden ?? 0,
             activo: producto.activo ?? true,
@@ -683,8 +680,8 @@ const ProductoAdmin = () => {
                             </div>
                         </div>
 
-                        {/* Precios: Local, Oferta, Internacional */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {/* Precios: Local y Oferta */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label className="block text-xs font-medium text-stone-600 mb-1">
                                     Precio local (S/)
@@ -711,22 +708,6 @@ const ProductoAdmin = () => {
                                     value={formData.price_offer}
                                     onChange={handleInputChange}
                                     placeholder="Ej: 39.00"
-                                    min="0"
-                                    step="0.01"
-                                    className="w-full text-xs sm:text-sm bg-white border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-medium text-stone-600 mb-1">
-                                    Precio base USD (S/) <span className="text-stone-400 font-normal">(Opcional)</span>
-                                </label>
-                                <input
-                                    type="number"
-                                    name="precio_internacional_base"
-                                    value={formData.precio_internacional_base}
-                                    onChange={handleInputChange}
-                                    placeholder="Ej: 420.00"
                                     min="0"
                                     step="0.01"
                                     className="w-full text-xs sm:text-sm bg-white border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"

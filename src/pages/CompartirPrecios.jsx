@@ -115,18 +115,17 @@ const CompartirPrecios = () => {
         return encontrado?.nombre || producto.material || '';
     };
 
-    const getPreciosReferencia = (producto) => {
-        const partes = [];
-        const precioLocal = Number(producto.precio_local ?? producto.precio);
-        if (precioLocal > 0) partes.push(`S/ ${Math.round(precioLocal)}`);
+    const getPrecioPublicado = (producto) => {
+        const precio = [producto.precio, producto.precio_local]
+            .map((valor) => Number(valor))
+            .find((valor) => Number.isFinite(valor) && valor > 0);
 
-        const base = Number(producto.precio_internacional_base) || 0;
-        if (base > 0) {
-            partes.push(`$ ${Math.round(base * 0.45)}`);
-            partes.push(`€ ${Math.round(base * 0.4063)}`);
-        }
+        if (!precio) return 'A consultar';
 
-        return partes.length ? partes.join('  ·  ') : 'A consultar';
+        return `S/ ${precio.toLocaleString('es-PE', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+        })}`;
     };
 
     const filteredProducts = productos.filter((producto) => {
@@ -175,7 +174,7 @@ const CompartirPrecios = () => {
             <div className="mb-4">
                 <h1 className="text-xl sm:text-2xl font-black text-gray-800">Compartir Pieza</h1>
                 <p className="text-xs sm:text-sm text-gray-500 mt-1">
-                    Envía la imagen, el título y el enlace. Los precios son solo referencia.
+                    Envía la imagen, el nombre, el precio publicado y el enlace.
                 </p>
             </div>
 
@@ -301,7 +300,7 @@ const CompartirPrecios = () => {
                                         {[categoria, material].filter(Boolean).join(' · ') || 'Sin categoría'}
                                     </p>
                                     <p className="mt-0.5 text-xs font-medium text-gray-700" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                        {getPreciosReferencia(producto)}
+                                        {getPrecioPublicado(producto)}
                                     </p>
                                 </div>
 

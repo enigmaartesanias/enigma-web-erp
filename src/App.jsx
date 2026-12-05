@@ -61,13 +61,10 @@ import ReporteVentas from './modules/ventas/pages/ReporteVentas';
 import ReportePopularidad from './modules/ventas/pages/ReportePopularidad';
 import CuentasPorCobrar from './modules/ventas/pages/CuentasPorCobrar';
 import Clientes from './modules/clientes/pages/Clientes';
-import Proveedores from './modules/proveedores/pages/Proveedores';
 import CotizadorAutor from './modules/ventas/pages/CotizadorAutor';
 import RegistroCompras from './modules/compras/pages/RegistroCompras';
 import ReporteCompras from './modules/compras/pages/ReporteCompras';
-import RegistroMateriales from './modules/materiales/pages/RegistroMateriales';
-import ReporteMateriales from './modules/materiales/pages/ReporteMateriales';
-import TiposMateriales from './modules/materiales/pages/TiposMateriales';
+import Materiales from './modules/materiales/pages/Materiales';
 import Gastos from './modules/gastos/pages/Gastos';
 import Deudas from './modules/gastos/pages/Deudas';
 import TiposProducto from './modules/configuracion/pages/TiposProducto';
@@ -93,7 +90,6 @@ const MainContent = () => {
         location.pathname.startsWith('/catalogo-inventario') ||
         location.pathname.startsWith('/compras') ||
         location.pathname.startsWith('/clientes') ||
-        location.pathname.startsWith('/proveedores') ||
         location.pathname.startsWith('/materiales') ||
         location.pathname.startsWith('/gastos') ||
         location.pathname.startsWith('/deudas') ||
@@ -164,10 +160,9 @@ const MainContent = () => {
                 <Route path="/ventas/popularidad" element={<PrivateRoute><ReportePopularidad /></PrivateRoute>} />
                 <Route path="/cuentas-por-cobrar" element={<PrivateRoute><CuentasPorCobrar /></PrivateRoute>} />
                 <Route path="/clientes" element={<PrivateRoute><Clientes /></PrivateRoute>} />
-                <Route path="/proveedores" element={<PrivateRoute><Proveedores /></PrivateRoute>} />
-                <Route path="/materiales" element={<PrivateRoute><RegistroMateriales /></PrivateRoute>} />
-                <Route path="/materiales/reporte" element={<PrivateRoute><ReporteMateriales /></PrivateRoute>} />
-                <Route path="/config/tipos-materiales" element={<PrivateRoute><TiposMateriales /></PrivateRoute>} />
+                <Route path="/materiales" element={<PrivateRoute><Materiales /></PrivateRoute>} />
+                <Route path="/materiales/reporte" element={<PrivateRoute><Materiales /></PrivateRoute>} />
+                <Route path="/config/tipos-materiales" element={<PrivateRoute><Materiales /></PrivateRoute>} />
                 <Route path="/gastos" element={<PrivateRoute><Gastos /></PrivateRoute>} />
                 <Route path="/deudas" element={<PrivateRoute><Deudas /></PrivateRoute>} />
                 <Route path="/configuracion/tipos-producto" element={<PrivateRoute><TiposProducto /></PrivateRoute>} />

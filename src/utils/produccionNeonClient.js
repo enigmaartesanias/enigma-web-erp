@@ -65,7 +65,9 @@ export const produccionDB = {
       costo_total_produccion: parseFloat(p.costo_total_produccion) || 0,
       precio_sugerido: parseFloat(p.precio_sugerido) || 0,
       complejidad: p.complejidad || 'Media',
-      motivo_anulacion: p.motivo_anulacion || ''
+      motivo_anulacion: p.motivo_anulacion || '',
+      merma_porcentaje: parseFloat(p.merma_porcentaje) || 0,
+      costo_merma: parseFloat(p.costo_merma) || 0
     }));
   },
 
@@ -208,7 +210,21 @@ export const produccionDB = {
         mano_de_obra = ${data.mano_de_obra || 0},
         costo_herramientas = ${data.costo_herramientas || 0},
         precio_sugerido = ${data.precio_sugerido || 0},
+        merma_porcentaje = ${data.merma_porcentaje || 0},
+        costo_merma = ${data.costo_merma || 0},
         imagen_url = COALESCE(${data.imagen_url || null}, imagen_url)
+      WHERE id_produccion = ${id}
+      RETURNING *
+    `;
+    return produccion;
+  },
+
+  async updateMermaCostos(id, { costo_materiales, costo_merma, merma_porcentaje }) {
+    const [produccion] = await sql`
+      UPDATE produccion_taller SET
+        costo_materiales = ${costo_materiales || 0},
+        costo_merma = ${costo_merma || 0},
+        merma_porcentaje = ${merma_porcentaje || 0}
       WHERE id_produccion = ${id}
       RETURNING *
     `;

@@ -4,193 +4,173 @@ import { productosExternosDB } from '../../../utils/productosExternosNeonClient'
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
 import QRCode from 'react-qr-code';
-import { FaSave, FaArrowLeft, FaRandom, FaSpinner } from 'react-icons/fa';
+import { FaSave, FaArrowLeft, FaSyncAlt, FaSpinner } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 
-const NO_UPPERCASE = ['origen', 'tipo_producto', 'material', 'categoria'];
+const inicial = {
+    nombre: '',
+    costo: '',
+    precio: '',
+    codigo_usuario: '',
+    stock_actual: 1,
+    categoria: '',
+    material: '',
+    descripcion: '',
+    lote: '',
+};
 
 const ProductoForm = () => {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [categorias, setCategorias] = useState([]);
     const [metales, setMetales] = useState([]);
-    const [codigoGrupalInfo, setCodigoGrupalInfo] = useState(null);
-
-    const [formData, setFormData] = useState({
-        nombre: '', costo: '', precio: '', codigo_usuario: '',
-        stock_actual: '', categoria: '', material: '',
-        descripcion: '', lote: '', origen: 'COMPRA', tipo_producto: 'Único'
-    });
+    const [formData, setFormData] = useState(inicial);
 
     useEffect(() => {
-        loadCategorias();
-        loadMetales();
+        const cargar = async () => {
+            try {
+                const [cats, mats] = await Promise.all([
+                    tiposProductoDB.getAll(),
+                    materialesDB.getMetales(false),
+                ]);
+                setCategorias(cats || []);
+                setMetales(mats || []);
+            } catch (error) {
+                console.error(error);
+            }
+        };
+        cargar();
     }, []);
-
-    const loadCategorias = async () => {
-        try {
-            const data = await tiposProductoDB.getAll();
-            setCategorias(data);
-        } catch (error) { console.error(error); }
-    };
-
-    const loadMetales = async () => {
-        try {
-            const data = await materialesDB.getMetales(false);
-            setMetales(data);
-        } catch (error) { console.error(error); }
-    };
 
     const handleChange = (e) => {
         const { name, value } = e.target;
-        if (name === 'tipo_producto') {
-            setCodigoGrupalInfo(null);
-            setFormData(prev => ({ ...prev, codigo_usuario: '', nombre: '', [name]: value }));
-            return;
-        }
-        setFormData(prev => ({
+        setFormData((prev) => ({
             ...prev,
-            [name]: NO_UPPERCASE.includes(name) ? value : value.toUpperCase()
+            [name]: ['descripcion'].includes(name) ? value : value.toUpperCase(),
         }));
     };
 
     const generarCodigo = async () => {
         if (!formData.categoria || !formData.material) {
-            toast.error('Selecciona Categoría y Material primero.');
+            toast.error('Selecciona categoría y material primero.');
             return;
         }
-
-        if (formData.tipo_producto === 'Grupal') {
-            if (!formData.precio) {
-                toast.error('Ingresa el precio primero.');
-                return;
-            }
-            const prefijo = formData.origen === 'PRODUCCION' ? 'PROD' : 'COMP';
-            const cat = formData.categoria.substring(0, 3).toUpperCase();
-            const mat = formData.material.substring(0, 3).toUpperCase();
-            const nuevoCodigo = `${prefijo}-${cat}-${mat}-${parseFloat(formData.precio)}`;
-
-            setFormData(prev => ({ ...prev, codigo_usuario: nuevoCodigo }));
-
-            try {
-                const check = await productosExternosDB.checkCodigo(nuevoCodigo);
-                setCodigoGrupalInfo({ ...check, exists: check.exists });
-            } catch {
-                setCodigoGrupalInfo({ exists: false });
-            }
-        } else {
-            try {
-                const data = await productosExternosDB.getNextLote(formData.categoria, formData.material);
-                setFormData(prev => ({ ...prev, codigo_usuario: data.codigoUnico, lote: data.nextLote }));
-                setCodigoGrupalInfo(null);
-            } catch (error) {
-                toast.error('Error al generar código');
-            }
+        try {
+            const data = await productosExternosDB.getNextCodigo(formData.categoria, formData.material);
+            setFormData((prev) => ({ ...prev, codigo_usuario: data.codigo }));
+        } catch (error) {
+            console.error(error);
+            toast.error('No se pudo generar el código.');
         }
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Validación obligatoria
-        if (!formData.costo || !formData.precio || !formData.codigo_usuario) {
-            toast.error('Campos obligatorios: Costo, Precio y Código.');
-            return;
-        }
-
-        const isExistingGrupal = formData.tipo_producto === 'Grupal' && codigoGrupalInfo?.exists;
-        if (!isExistingGrupal && !formData.nombre.trim()) {
-            toast.error('El Nombre es obligatorio');
-            return;
-        }
+        if (!formData.nombre.trim()) return toast.error('El nombre es obligatorio.');
+        if (!(parseFloat(formData.precio) > 0)) return toast.error('El precio debe ser mayor a 0.');
+        if (!formData.codigo_usuario) return toast.error('Genera el código.');
+        if (!formData.categoria || !formData.material) return toast.error('Categoría y material son obligatorios.');
 
         try {
             setLoading(true);
-            const productData = {
+            await productosExternosDB.create({
                 ...formData,
-                costo: parseFloat(formData.costo),
+                costo: parseFloat(formData.costo) || 0,
                 precio: parseFloat(formData.precio),
-                stock_actual: parseInt(formData.stock_actual) || 0,
-                tipo_inventario: formData.tipo_producto,
-                imagen_url: null
-            };
-
-            if (formData.tipo_producto === 'Grupal') {
-                await productosExternosDB.upsertGrupal(productData);
-            } else {
-                await productosExternosDB.create(productData);
-            }
-
-            toast.success('✅ Producto guardado correctamente');
-
-            // Limpieza
-            setCodigoGrupalInfo(null);
-            setFormData({
-                nombre: '', costo: '', precio: '', codigo_usuario: '',
-                stock_actual: '', categoria: '', material: '',
-                descripcion: '', lote: '', origen: 'COMPRA', tipo_producto: 'Único'
+                stock_actual: parseInt(formData.stock_actual, 10) || 0,
+                origen: 'INVENTARIO_INICIAL',
+                tipoMovimiento: 'INICIAL',
             });
+            toast.success('Producto guardado.');
+            navigate('/inventario');
         } catch (error) {
-            console.error("Error al guardar:", error);
-            toast.error('Error en base de datos: ' + (error.message || 'Error desconocido'));
+            console.error(error);
+            toast.error('Error al guardar: ' + (error.message || 'desconocido'));
         } finally {
             setLoading(false);
         }
     };
 
+    const input = 'w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-gray-400';
+    const label = 'block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1';
+
     return (
         <div className="min-h-screen bg-gray-50 pb-24">
-            <div className="bg-white px-4 py-3 border-b flex items-center justify-between sticky top-0 z-10 shadow-sm">
-                <Link to="/inventario-home" className="text-gray-500 text-sm font-semibold"><FaArrowLeft className="inline mr-2" /> Regresar</Link>
-                <h1 className="text-lg font-bold">Inventario Inicial</h1>
-                <div className="w-16"></div>
+            <div className="bg-white px-4 py-3 border-b flex items-center justify-between sticky top-0 z-10">
+                <Link to="/inventario" className="text-gray-500 text-sm font-semibold">
+                    <FaArrowLeft className="inline mr-2" /> Regresar
+                </Link>
+                <h1 className="text-sm font-bold">Nuevo producto</h1>
+                <div className="w-12" />
             </div>
 
-            <form onSubmit={handleSubmit} className="max-w-xl mx-auto p-4 space-y-6">
-                <div className="grid grid-cols-2 gap-4">
-                    <select name="origen" value={formData.origen} onChange={handleChange} className="p-3 border rounded-xl text-xs font-bold">
-                        <option value="COMPRA">COMPRA</option>
-                        <option value="PRODUCCION">PRODUCCIÓN</option>
-                    </select>
-                    <select name="tipo_producto" value={formData.tipo_producto} onChange={handleChange} className="p-3 border rounded-xl text-xs font-bold">
-                        <option value="Único">Único</option>
-                        <option value="Grupal">Grupal</option>
-                    </select>
-                </div>
-
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <select name="categoria" value={formData.categoria} onChange={handleChange} className="p-3 border rounded-lg text-sm">
-                            <option value="">Categoría</option>
-                            {categorias.map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-                        </select>
-                        <select name="material" value={formData.material} onChange={handleChange} className="p-3 border rounded-lg text-sm">
-                            <option value="">Material</option>
-                            {metales.map(m => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
-                        </select>
-                    </div>
-
-                    {!(formData.tipo_producto === 'Grupal' && codigoGrupalInfo?.exists) && (
-                        <input name="nombre" value={formData.nombre} onChange={handleChange} placeholder="Nombre del producto" className="w-full p-3 border rounded-lg text-sm" />
-                    )}
-
-                    <div className="grid grid-cols-3 gap-3">
-                        <input type="number" name="stock_actual" value={formData.stock_actual} onChange={handleChange} placeholder="Stock" className="p-3 border rounded-lg text-sm" />
-                        <input type="number" name="costo" value={formData.costo} onChange={handleChange} placeholder="Costo" className="p-3 border rounded-lg text-sm" />
-                        <input type="number" name="precio" value={formData.precio} onChange={handleChange} placeholder="Precio" className="p-3 border rounded-lg text-sm" />
-                    </div>
-
-                    <div className="flex gap-2 items-center pt-1">
-                        <input name="codigo_usuario" value={formData.codigo_usuario} onChange={handleChange} readOnly={formData.tipo_producto === 'Grupal'} className="flex-1 p-3 border rounded-lg font-mono font-bold text-sm bg-gray-50" />
-                        <button type="button" onClick={generarCodigo} className="bg-gray-900 text-white px-4 py-3 rounded-lg"><FaRandom /></button>
-                        <div className="w-12 h-12 border rounded-lg flex items-center justify-center bg-white p-1">
-                            {formData.codigo_usuario && <QRCode value={formData.codigo_usuario} size={36} />}
+            <form onSubmit={handleSubmit} className="max-w-xl mx-auto p-4 space-y-4">
+                <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className={label}>Categoría *</label>
+                            <select name="categoria" value={formData.categoria} onChange={handleChange} className={input}>
+                                <option value="">—</option>
+                                {categorias.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className={label}>Material *</label>
+                            <select name="material" value={formData.material} onChange={handleChange} className={input}>
+                                <option value="">—</option>
+                                {metales.map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                            </select>
                         </div>
                     </div>
+
+                    <div>
+                        <label className={label}>Nombre / modelo *</label>
+                        <input name="nombre" value={formData.nombre} onChange={handleChange} placeholder="Ej: arete flor azul" className={input} />
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                        <div>
+                            <label className={label}>Stock</label>
+                            <input type="number" name="stock_actual" min="0" value={formData.stock_actual} onChange={handleChange} className={input} />
+                        </div>
+                        <div>
+                            <label className={label}>Costo est.</label>
+                            <input type="number" name="costo" min="0" step="0.5" value={formData.costo} onChange={handleChange} placeholder="0.00" className={input} />
+                        </div>
+                        <div>
+                            <label className={label}>Precio *</label>
+                            <input type="number" name="precio" min="0" step="0.5" value={formData.precio} onChange={handleChange} placeholder="0.00" className={input} />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className={label}>Código *</label>
+                        <div className="flex gap-2 items-center">
+                            <input
+                                name="codigo_usuario"
+                                value={formData.codigo_usuario}
+                                readOnly
+                                placeholder="Se genera automáticamente"
+                                className={`${input} flex-1 font-mono font-bold tracking-widest bg-gray-50`}
+                            />
+                            <button type="button" onClick={generarCodigo} className="px-3 py-2.5 bg-gray-900 text-white rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5">
+                                <FaSyncAlt size={11} /> Generar
+                            </button>
+                            <div className="w-12 h-12 border border-gray-200 rounded-lg flex items-center justify-center bg-white p-1">
+                                {formData.codigo_usuario && <QRCode value={formData.codigo_usuario} size={38} />}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className={label}>Nota (opcional)</label>
+                        <input name="descripcion" value={formData.descripcion} onChange={handleChange} placeholder="Color, piedra, detalle..." className={input} />
+                    </div>
                 </div>
 
-                <button type="submit" disabled={loading} className="w-full py-4 bg-gray-900 text-white rounded-xl font-bold flex items-center justify-center gap-2">
-                    {loading ? <FaSpinner className="animate-spin" /> : <><FaSave /> Guardar Producto</>}
+                <button type="submit" disabled={loading} className="w-full py-3.5 bg-gray-900 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                    {loading ? <FaSpinner className="animate-spin" /> : <><FaSave size={13} /> Guardar producto</>}
                 </button>
             </form>
         </div>

@@ -108,8 +108,7 @@ export default function InventarioHome() {
             icon: Database,
             accent: '#F97316',
             items: [
-                { label: 'MATERIALES', sub: 'Registro de materias', path: '/materiales', icon: Database, accent: '#FB923C' },
-                { label: 'REPORTE MATERIALES', sub: 'Consumos y saldos', path: '/materiales/reporte', icon: BarChart3, accent: '#9CA3AF' }
+                { label: 'MATERIALES', sub: 'Stock, compras y consumos', path: '/materiales', icon: Database, accent: '#FB923C' }
             ]
         },
         {
@@ -126,9 +125,7 @@ export default function InventarioHome() {
 
     const maestros = [
         { title: 'Clientes', icon: Users, path: '/clientes', accent: '#60A5FA' },
-        { title: 'Proveedores', icon: Users, path: '/proveedores', accent: '#FBBF24' },
         { title: 'Tipos Prod', icon: Tag, path: '/configuracion/tipos-producto', accent: '#34D399' },
-        { title: 'Tipos Mat', icon: Tag, path: '/config/tipos-materiales', accent: '#FB923C' },
         { title: 'QR Etiquetas', icon: QrCode, path: '/admin/codigos-qr', accent: '#94A3B8' },
         { title: 'Carga Inicial', icon: History, path: '/stock-inicial', accent: '#9CA3AF' }
     ];

@@ -46,7 +46,7 @@ const ProductoForm = () => {
         const { name, value } = e.target;
         setFormData((prev) => ({
             ...prev,
-            [name]: ['descripcion'].includes(name) ? value : value.toUpperCase(),
+            [name]: name === 'nombre' ? value.toUpperCase() : value,
         }));
     };
 

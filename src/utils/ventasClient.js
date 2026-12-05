@@ -56,56 +56,66 @@ export const ventasDB = {
                 RETURNING *
             `;
 
-            // 4. Insertar detalles y descontar stock
+            // 4. Insertar detalles y descontar stock (atómico por línea)
             if (venta && venta.id) {
-                for (const detalle of ventaData.detalles) {
-                    const [productoRef] = await sql`
-                        SELECT codigo_usuario, nombre 
-                        FROM productos_externos 
-                        WHERE id = ${detalle.producto_id}
-                    `;
-                    if (!productoRef) {
-                        throw new Error(`Producto con ID ${detalle.producto_id} no encontrado`);
-                    }
-
-                    const itemsInventario = await sql`
-                        SELECT id, stock_actual, nombre
-                        FROM productos_externos
-                        WHERE codigo_usuario = ${productoRef.codigo_usuario} 
-                          AND estado_activo = TRUE
-                        ORDER BY fecha_registro ASC
-                    `;
-
-                    const totalStockDisponible = itemsInventario.reduce((sum, item) => sum + Number(item.stock_actual), 0);
-                    if (totalStockDisponible < Number(detalle.cantidad)) {
-                        throw new Error(`Stock insuficiente para ${productoRef.nombre}. Disponible: ${totalStockDisponible}, Solicitado: ${detalle.cantidad}`);
-                    }
-
-                    await sql`
-                        INSERT INTO detalles_venta (
-                            venta_id, producto_id, cantidad, precio_unitario,
-                            subtotal, producto_nombre, producto_codigo
-                        ) VALUES (
-                            ${venta.id}, ${detalle.producto_id}, ${detalle.cantidad},
-                            ${detalle.precio_unitario},
-                            ${detalle.cantidad * detalle.precio_unitario},
-                            ${detalle.producto_nombre}, ${detalle.producto_codigo}
-                        )
-                    `;
-
-                    let restantePorDescontar = Number(detalle.cantidad);
-                    for (const item of itemsInventario) {
-                        if (restantePorDescontar <= 0) break;
-                        const stockItem = Number(item.stock_actual);
-                        if (stockItem <= 0) continue;
-                        const descontar = Math.min(stockItem, restantePorDescontar);
-                        await sql`
-                            UPDATE productos_externos
-                            SET stock_actual = stock_actual - ${descontar}
-                            WHERE id = ${item.id}
+                try {
+                    for (const detalle of ventaData.detalles) {
+                        const [productoRef] = await sql`
+                            SELECT codigo_usuario, nombre
+                            FROM productos_externos
+                            WHERE id = ${detalle.producto_id}
                         `;
-                        restantePorDescontar -= descontar;
+                        if (!productoRef) {
+                            throw new Error(`Producto con ID ${detalle.producto_id} no encontrado`);
+                        }
+
+                        const cantidad = Number(detalle.cantidad) || 0;
+                        const nombre = detalle.producto_nombre || productoRef.nombre;
+                        const codigo = detalle.producto_codigo || productoRef.codigo_usuario;
+                        const precioUnitario = Number(detalle.precio_unitario) || 0;
+
+                        const filas = await sql`
+                            WITH p AS (
+                                UPDATE productos_externos
+                                SET stock_actual = stock_actual - ${cantidad}
+                                WHERE id = ${detalle.producto_id}
+                                  AND stock_actual >= ${cantidad}
+                                RETURNING *
+                            ), d AS (
+                                INSERT INTO detalles_venta (
+                                    venta_id, producto_id, cantidad, precio_unitario,
+                                    subtotal, producto_nombre, producto_codigo
+                                )
+                                SELECT
+                                    ${venta.id}, p.id, ${cantidad}, ${precioUnitario},
+                                    ${cantidad * precioUnitario}, ${nombre}, ${codigo}
+                                FROM p
+                                RETURNING id
+                            ), m AS (
+                                INSERT INTO producto_movimientos (
+                                    producto_id, tipo, cantidad, saldo, costo_unitario,
+                                    precio_unitario, referencia_tipo, referencia_id, fecha
+                                )
+                                SELECT
+                                    p.id, 'SALIDA_VENTA', ${-cantidad}, p.stock_actual,
+                                    p.costo, ${precioUnitario}, 'VENTA', ${String(venta.id)}, NOW()
+                                FROM p
+                                RETURNING id
+                            )
+                            SELECT p.* FROM p
+                        `;
+
+                        if (!filas || filas.length === 0) {
+                            throw new Error(
+                                `Stock insuficiente para ${productoRef.nombre}. Solicitado: ${cantidad}`
+                            );
+                        }
                     }
+                } catch (errorVenta) {
+                    // Compensación: si una línea falla, no dejar la venta a medias
+                    await sql`DELETE FROM detalles_venta WHERE venta_id = ${venta.id}`;
+                    await sql`DELETE FROM ventas WHERE id = ${venta.id}`;
+                    throw errorVenta;
                 }
             }
 

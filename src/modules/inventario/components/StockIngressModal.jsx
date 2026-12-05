@@ -1,197 +1,127 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import QRCode from 'react-qr-code';
-import { FaTimes, FaBoxOpen, FaSpinner, FaRandom } from 'react-icons/fa';
+import { FaTimes, FaBoxOpen, FaSpinner, FaSyncAlt, FaCheck } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 
 /**
- * StockIngressModal — v3
- * Regla de Oro: SIN imágenes. Solo texto.
- * Switch Único / Grupal con lógica de código diferenciada.
- * v3: Pre-llena precio con precio_sugerido de producción si existe.
+ * Ingreso a stock desde producción.
+ * - Código automático para modelos nuevos.
+ * - Puede reutilizar un código existente (mismo modelo) y solo sumar cantidad.
+ * - El precio se define una vez; si el código existe, va bloqueado.
  */
 const StockIngressModal = ({ item, onSuccess, onCancel }) => {
-    const [tipoIngreso, setTipoIngreso] = useState('Único');   // 'Único' | 'Grupal'
-    const [codigo, setCodigo] = useState('');
-    const [lote, setLote] = useState('');
+    const categoria = item?.tipo_producto || item?.categoria || 'Otros';
+    const material = item?.metal || item?.material || '';
 
-    // ── Pre-llenar precio con precio_sugerido si viene de producción ──────────
-    const precioSugeridoInicial = item?.precio_sugerido
-        ? parseFloat(item.precio_sugerido) > 0
-            ? String(parseFloat(item.precio_sugerido).toFixed(2))
-            : ''
+    const precioSugerido = parseFloat(item?.precio_sugerido) > 0
+        ? String(parseFloat(item.precio_sugerido).toFixed(2))
         : '';
+    const costoProduccion = parseFloat(item?.costo_total_unitario || item?.costo_materiales || 0);
 
-    const [precio, setPrecio] = useState(precioSugeridoInicial);
-    const [precioOferta, setPrecioOferta] = useState('');
-    const [codigoCheck, setCodigoCheck] = useState(null);      // null | 'checking' | { exists, stockActual, precio }
+    const [codigoNuevo, setCodigoNuevo] = useState('');
+    const [existente, setExistente] = useState(null);
+    const [sugerencias, setSugerencias] = useState([]);
+    const [cantidad, setCantidad] = useState(item?.cantidad || 1);
+    const [precio, setPrecio] = useState(precioSugerido);
+    const [costo, setCosto] = useState(costoProduccion || '');
+    const [notas, setNotas] = useState('');
     const [loading, setLoading] = useState(false);
-    const debounceRef = useRef(null);
 
-    // ── Cuando cambia el tipo de ingreso, limpiar código pero mantener precio ─
+    const codigo = existente?.codigo_usuario || codigoNuevo;
+    const esExistente = Boolean(existente);
+
+    const lote = useMemo(
+        () => item?.codigo_correlativo || `PR-${String(item?.id_produccion || '').padStart(4, '0')}`,
+        [item]
+    );
+
     useEffect(() => {
-        setCodigo('');
-        setLote('');
-        setCodigoCheck(null);
-    }, [tipoIngreso]);
+        let activo = true;
 
-    // ── Auto-uppercase + sin espacios ─────────────────────────────────────────
-    const handleCodigoChange = (e) => {
-        const val = e.target.value.toUpperCase().replace(/\s/g, '');
-        setCodigo(val);
-
-        // Extrae lote automáticamente si escriben "AN-ALP-L003"
-        if (val.includes('-L')) {
-            const parts = val.split('-L');
-            if (parts.length > 1) {
-                setLote('L' + parts[parts.length - 1].split('-')[0]);
+        const iniciar = async () => {
+            try {
+                const [nuevo, lista] = await Promise.all([
+                    productosExternosDB.getNextCodigo(categoria, material),
+                    productosExternosDB.buscarPorCategoriaMaterial(categoria, material, 6),
+                ]);
+                if (!activo) return;
+                setCodigoNuevo(nuevo.codigo);
+                setSugerencias(lista);
+            } catch (error) {
+                console.error(error);
+                toast.error('No se pudo generar el código.');
             }
+        };
+
+        iniciar();
+        return () => { activo = false; };
+    }, [categoria, material]);
+
+    const elegirExistente = (producto) => {
+        setExistente(producto);
+        setPrecio(String(Number(producto.precio).toFixed(2)));
+    };
+
+    const usarNuevo = async () => {
+        setExistente(null);
+        setPrecio(precioSugerido);
+        try {
+            const nuevo = await productosExternosDB.getNextCodigo(categoria, material);
+            setCodigoNuevo(nuevo.codigo);
+        } catch (error) {
+            console.error(error);
         }
     };
 
-    // ── Generar código según tipo ─────────────────────────────────────────────
-    const generarCodigo = async () => {
-        if (tipoIngreso === 'Grupal') {
-            // Código inteligente: PROD-CAT-MAT-PRECIO
-            if (!precio) {
-                toast.error('Ingresa primero el precio de venta para generar el código grupal.');
-                return;
-            }
-            const cat = (item.tipo_producto || item.categoria || 'PRD').substring(0, 3).toUpperCase();
-            const mat = (item.metal || item.material || 'MAT').substring(0, 3).toUpperCase();
-            const prc = parseFloat(precio);
-            const code = `PROD-${cat}-${mat}-${prc}`;
-            setCodigo(code);
-            setLote('');
-            toast.success(`Código grupal generado: ${code}`);
-        } else {
-            // Código único correlativo automático
-            if (!item.tipo_producto || !item.metal) {
-                toast.error('Falta Tipo de Producto o Metal en la producción.');
-                return;
-            }
-            try {
-                const data = await productosExternosDB.getNextLote(item.tipo_producto, item.metal);
-                setCodigo(data.codigoUnico);
-                setLote(data.nextLote);
-                toast.success('Código de lote autogenerado');
-            } catch (err) {
-                console.error(err);
-                toast.error('Error al generar el código.');
-            }
-        }
-    };
-
-    // ── Validación en tiempo real del código ──────────────────────────────────
-    useEffect(() => {
-        if (debounceRef.current) clearTimeout(debounceRef.current);
-        if (!codigo.trim()) { setCodigoCheck(null); return; }
-
-        setCodigoCheck('checking');
-        debounceRef.current = setTimeout(async () => {
-            try {
-                const result = await productosExternosDB.checkCodigo(codigo.trim());
-                setCodigoCheck(result);
-                // Si el grupo ya existe y no hay precio cargado, pre-llena con el del grupo
-                if (result.exists && result.precio && !precio) {
-                    setPrecio(String(parseFloat(result.precio).toFixed(2)));
-                }
-            } catch {
-                setCodigoCheck(null);
-            }
-        }, 500);
-
-        return () => clearTimeout(debounceRef.current);
-    }, [codigo]);
-
-    // ── Feedback visual del código ────────────────────────────────────────────
-    const renderCodigoFeedback = () => {
-        if (!codigo) return null;
-        if (codigoCheck === 'checking') return (
-            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-400">
-                <FaSpinner className="animate-spin" size={10} />
-                <span>Verificando...</span>
-            </div>
-        );
-        if (!codigoCheck) return null;
-        if (codigoCheck.exists) return (
-            <div className="mt-1.5 px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700 flex items-start gap-1.5">
-                <span className="font-bold flex-shrink-0 mt-0.5">✅</span>
-                <span>
-                    Grupo <strong>{codigo}</strong> existe · Stock actual:{' '}
-                    <strong>{codigoCheck.stockActual}u</strong>
-                    {' '}→ sumará <strong>{item.cantidad}u</strong>
-                    {' '}→ Total: <strong>{codigoCheck.stockActual + item.cantidad}u</strong>
-                </span>
-            </div>
-        );
-        return (
-            <div className="mt-1.5 px-2.5 py-1.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700 flex items-center gap-1.5">
-                <span className="flex-shrink-0">🆕</span>
-                <span>
-                    Código nuevo · se creará{' '}
-                    <strong>{tipoIngreso === 'Grupal' ? 'el grupo' : 'el lote'}</strong>{' '}
-                    <strong>{codigo}</strong>
-                </span>
-            </div>
-        );
-    };
-
-    // ── Submit principal ──────────────────────────────────────────────────────
     const handleSubmit = async () => {
-        if (!codigo.trim()) { toast.error('El código es obligatorio'); return; }
-        if (!precio) { toast.error('El precio de venta es obligatorio'); return; }
+        if (!codigo) return toast.error('Falta el código.');
+        const qty = parseInt(cantidad, 10) || 0;
+        if (qty <= 0) return toast.error('La cantidad debe ser mayor a 0.');
+
+        const precioFinal = esExistente ? Number(existente.precio) : parseFloat(precio);
+        if (!(precioFinal > 0)) return toast.error('El precio de venta es obligatorio.');
 
         setLoading(true);
         try {
-            // 1. Marcar producción como terminada
             await produccionDB.updateEstado(item.id_produccion, 'terminado');
 
-            // 2. Enviar a stock — SIN imagen_url (Regla de Oro)
             const result = await productosExternosDB.enviarAStock({
-                codigo: codigo.trim(),
-                lote: lote || null,
-                cantidad: item.cantidad,
-                precio: parseFloat(precio),
-                precioReferencial: precioOferta ? parseFloat(precioOferta) : null,
+                codigo,
+                cantidad: qty,
+                precio: precioFinal,
+                costo: parseFloat(costo) || 0,
+                nombre: item.nombre_producto || `${categoria} de ${material}`,
+                categoria,
+                material,
+                lote,
                 produccionId: item.id_produccion,
-                codigo_produccion: item.codigo_correlativo || `PR-${String(item.id_produccion).padStart(4, '0')}`,
-                tipo_producto: item.tipo_producto,
-                categoria: item.tipo_producto || item.categoria || 'OTROS',
-                tipo_inventario: tipoIngreso,
-                origen_producto: 'Produccion',
-                nombre: item.nombre_producto || `${item.tipo_producto} de ${item.metal}`,
-                material: item.metal || '',
-                imagen_url: null,                   // ← REGLA DE ORO: siempre null
-                costo: parseFloat(item.costo_total_unitario || item.costo_materiales || 0)
+                referenciaTipo: 'PRODUCCION',
+                referenciaId: String(item.id_produccion),
+                notas: notas.trim() || null,
             });
 
-            // 3. Marcar como transferido en producción
             if (result) {
                 await produccionDB.markAsTransferred(item.id_produccion, result.id);
                 await produccionDB.marcarIngresadoInventario(item.id_produccion);
             }
 
-            toast.success(
-                `✅ ${codigo} · ${tipoIngreso} ingresado al stock`,
-                { duration: 4000 }
-            );
+            toast.success(`${codigo} · +${qty} al stock`);
             onSuccess();
         } catch (error) {
             console.error('Error al ingresar al stock:', error);
-            toast.error('Error al ingresar: ' + (error.message || 'Error desconocido'));
+            toast.error('Error al ingresar: ' + (error.message || 'desconocido'));
         } finally {
             setLoading(false);
         }
     };
 
-    // ── Solo marcar como terminado ────────────────────────────────────────────
     const handleTerminarSinStock = async () => {
         setLoading(true);
         try {
             await produccionDB.updateEstado(item.id_produccion, 'terminado');
-            toast('Producción terminada. Podés ingresarlo al stock más tarde.', { icon: '📋' });
+            toast('Producción terminada. Puedes ingresarla al stock más tarde.', { icon: '📋' });
             onSuccess();
         } catch (error) {
             toast.error('Error: ' + error.message);
@@ -200,205 +130,182 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
         }
     };
 
-    // ── Helpers visuales ──────────────────────────────────────────────────────
-    const tienePrecioSugerido = parseFloat(item?.precio_sugerido || 0) > 0;
-    const costoUnitario = parseFloat(item?.costo_total_unitario || item?.costo_materiales || 0);
+    const inputBase =
+        'w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent';
 
-    // ── Render ────────────────────────────────────────────────────────────────
     return (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden max-h-[92vh] overflow-y-auto">
 
-                {/* Header */}
                 <div className="bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-4">
-                    <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
                             <FaBoxOpen className="text-white/80" size={15} />
-                            <span className="text-sm font-semibold text-white tracking-wide">Ingresar al Stock</span>
+                            <span className="text-sm font-semibold text-white tracking-wide">Ingresar al stock</span>
                         </div>
-                        <button
-                            onClick={onCancel}
-                            className="text-white/60 hover:text-white p-1 rounded-full hover:bg-white/10"
-                        >
+                        <button onClick={onCancel} className="text-white/70 hover:text-white p-1 rounded-full hover:bg-white/10">
                             <FaTimes size={15} />
                         </button>
                     </div>
                     <p className="text-white font-bold text-base leading-tight">
-                        {item.nombre_producto || `${item.tipo_producto} de ${item.metal}`}
+                        {item.nombre_producto || `${categoria} de ${material}`}
                     </p>
-                    <div className="flex items-center gap-3 mt-1">
-                        <span className="text-white/70 text-xs">
-                            {item.cantidad} {item.cantidad === 1 ? 'unidad' : 'unidades'}
-                        </span>
+                    <div className="flex items-center gap-3 mt-1 text-white/70 text-xs">
+                        <span>{item.cantidad} {item.cantidad === 1 ? 'unidad' : 'unidades'}</span>
                         <span className="text-white/30">·</span>
-                        <span className="text-white/70 text-xs">
-                            Costo: S/ {costoUnitario.toFixed(2)}
-                        </span>
+                        <span>Lote {lote}</span>
                     </div>
                 </div>
 
                 <div className="p-5 space-y-4">
 
-                    {/* ── Switch Único / Grupal ── */}
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-2 uppercase tracking-wider">
-                            Tipo de Ingreso
-                        </label>
-                        <div className="flex rounded-xl border border-gray-200 overflow-hidden">
-                            {['Único', 'Grupal'].map(tipo => (
-                                <button
-                                    key={tipo}
-                                    type="button"
-                                    onClick={() => setTipoIngreso(tipo)}
-                                    className={`flex-1 py-2.5 text-xs font-bold transition-all ${tipoIngreso === tipo
-                                            ? 'bg-gray-900 text-white'
-                                            : 'bg-white text-gray-400 hover:bg-gray-50'
-                                        }`}
-                                >
-                                    {tipo === 'Único' ? '🔹 Único' : '📦 Grupal'}
-                                </button>
-                            ))}
+                    {sugerencias.length > 0 && (
+                        <div>
+                            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+                                ¿Es un modelo que ya tienes?
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                                {sugerencias.map((p) => {
+                                    const activo = existente?.id === p.id;
+                                    return (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => elegirExistente(p)}
+                                            className={`text-left px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition ${
+                                                activo
+                                                    ? 'bg-purple-600 text-white border-purple-600'
+                                                    : 'bg-white text-gray-600 border-gray-200 hover:border-purple-300'
+                                            }`}
+                                        >
+                                            <span className="font-mono">{p.codigo_usuario}</span>
+                                            <span className={activo ? 'text-white/80' : 'text-gray-400'}> · stock {p.stock_actual}</span>
+                                        </button>
+                                    );
+                                })}
+                                {existente && (
+                                    <button
+                                        type="button"
+                                        onClick={usarNuevo}
+                                        className="px-2.5 py-1.5 rounded-lg border border-dashed border-gray-300 text-[10px] font-semibold text-gray-500 hover:border-gray-400"
+                                    >
+                                        + Código nuevo
+                                    </button>
+                                )}
+                            </div>
                         </div>
-                        <p className="mt-1.5 text-[10px] text-gray-400 leading-relaxed">
-                            {tipoIngreso === 'Único'
-                                ? 'Lote correlativo automático. Cada pieza es individual.'
-                                : 'Agrupa por metal y precio. Suma stock si el código ya existe.'}
-                        </p>
+                    )}
+
+                    <div>
+                        <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                            Código
+                        </label>
+                        <div className="flex gap-2 items-center">
+                            <div className="flex-1 px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold text-sm text-gray-700 tracking-widest">
+                                {codigo || '...'}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={usarNuevo}
+                                className="p-2.5 bg-gray-900 text-white rounded-xl"
+                                title="Generar código nuevo"
+                            >
+                                <FaSyncAlt size={12} />
+                            </button>
+                            <div className="w-12 h-12 bg-white border border-gray-200 rounded-xl flex items-center justify-center p-1 flex-shrink-0">
+                                {codigo ? <QRCode value={codigo} size={36} /> : null}
+                            </div>
+                        </div>
+                        {esExistente && (
+                            <p className="mt-1.5 text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                                <FaCheck size={9} /> Se sumará al stock existente
+                            </p>
+                        )}
                     </div>
 
-                    {/* ── Precio — con badge de precio sugerido ── */}
                     <div className="grid grid-cols-2 gap-3">
                         <div>
                             <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                                Precio venta <span className="text-red-400">*</span>
+                                Cantidad
+                            </label>
+                            <input
+                                type="number"
+                                min="1"
+                                value={cantidad}
+                                onChange={(e) => setCantidad(e.target.value)}
+                                className={`${inputBase} border-gray-300 font-bold`}
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                                Precio venta {!esExistente && <span className="text-red-400">*</span>}
                             </label>
                             <div className="relative">
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
                                 <input
                                     type="number"
                                     value={precio}
-                                    onChange={e => setPrecio(e.target.value)}
+                                    onChange={(e) => setPrecio(e.target.value)}
+                                    disabled={esExistente}
                                     placeholder="0.00"
-                                    step="0.50"
-                                    className="w-full pl-7 pr-3 py-2.5 border border-gray-300 rounded-xl text-sm font-bold text-gray-800 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none"
+                                    step="0.5"
+                                    className={`${inputBase} pl-7 border-gray-300 font-bold ${
+                                        esExistente ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''
+                                    }`}
                                 />
                             </div>
-                            {/* Badge precio sugerido */}
-                            {tienePrecioSugerido && (
-                                <div className="mt-1.5 flex items-center justify-between">
-                                    <span className="text-[9px] text-purple-500 font-semibold">
-                                        ✦ Sugerido por producción
-                                    </span>
-                                    {precio !== precioSugeridoInicial && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setPrecio(precioSugeridoInicial)}
-                                            className="text-[9px] text-purple-400 hover:text-purple-600 underline"
-                                        >
-                                            restaurar S/ {precioSugeridoInicial}
-                                        </button>
-                                    )}
-                                </div>
-                            )}
                         </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-[10px] font-bold text-blue-400 mb-1.5 uppercase tracking-wider">
-                                Precio oferta
+                            <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                                Costo unitario
                             </label>
                             <div className="relative">
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
                                 <input
                                     type="number"
-                                    value={precioOferta}
-                                    onChange={e => setPrecioOferta(e.target.value)}
-                                    placeholder="Opcional"
-                                    step="0.50"
-                                    className="w-full pl-7 pr-3 py-2.5 border border-blue-200 bg-blue-50/40 rounded-xl text-sm focus:ring-2 focus:ring-blue-400 focus:border-transparent outline-none"
+                                    value={costo}
+                                    onChange={(e) => setCosto(e.target.value)}
+                                    placeholder="0.00"
+                                    step="0.5"
+                                    className={`${inputBase} pl-7 border-gray-300`}
                                 />
                             </div>
                         </div>
+                        <div>
+                            <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                                Nota
+                            </label>
+                            <input
+                                type="text"
+                                value={notas}
+                                onChange={(e) => setNotas(e.target.value)}
+                                placeholder="Opcional"
+                                className={`${inputBase} border-gray-300`}
+                            />
+                        </div>
                     </div>
 
-                    {/* ── Info de margen si hay precio y costo ── */}
-                    {precio && costoUnitario > 0 && (
+                    {precio && Number(costo) > 0 && (
                         <div className="bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 flex items-center justify-between">
                             <span className="text-[10px] text-gray-400 font-medium">Margen estimado</span>
-                            <div className="flex items-center gap-3">
-                                <span className="text-[11px] font-bold text-gray-700">
-                                    S/ {(parseFloat(precio) - costoUnitario).toFixed(2)}
-                                </span>
-                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${((parseFloat(precio) - costoUnitario) / costoUnitario) >= 1
-                                        ? 'bg-green-100 text-green-700'
-                                        : 'bg-amber-100 text-amber-700'
-                                    }`}>
-                                    {costoUnitario > 0
-                                        ? `${(((parseFloat(precio) - costoUnitario) / costoUnitario) * 100).toFixed(0)}%`
-                                        : '—'
-                                    }
-                                </span>
-                            </div>
+                            <span className="text-[11px] font-bold text-gray-700">
+                                S/ {(Number(precio) - Number(costo)).toFixed(2)}
+                            </span>
                         </div>
                     )}
 
-                    {/* ── Código SKU / Lote ── */}
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                            {tipoIngreso === 'Único' ? 'Código SKU / Lote' : 'Código Grupal'}{' '}
-                            <span className="text-red-400">*</span>
-                            {tipoIngreso === 'Grupal' && (
-                                <span className="ml-1 text-gray-300 normal-case font-normal">
-                                    (PROD-CAT-MAT-PRECIO)
-                                </span>
-                            )}
-                        </label>
-                        <div className="flex gap-2 items-start">
-                            <div className="flex-1">
-                                <div className="flex gap-1.5">
-                                    <input
-                                        type="text"
-                                        value={codigo}
-                                        onChange={handleCodigoChange}
-                                        placeholder={tipoIngreso === 'Único' ? 'Ej: AN-ALP-L001' : 'Ej: PROD-ANI-COB-50'}
-                                        autoFocus
-                                        readOnly={tipoIngreso === 'Grupal'}
-                                        className={`w-full px-3 py-2.5 border rounded-xl text-sm font-mono font-bold uppercase tracking-widest focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none ${tipoIngreso === 'Grupal'
-                                                ? 'bg-gray-50 border-gray-200 text-gray-600 cursor-not-allowed'
-                                                : 'border-gray-300'
-                                            }`}
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={generarCodigo}
-                                        className="px-3 py-2 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-sm"
-                                        title={tipoIngreso === 'Único' ? 'Generar Lote Automático' : 'Generar Código Grupal'}
-                                    >
-                                        <FaRandom size={12} /> Auto
-                                    </button>
-                                </div>
-                                {renderCodigoFeedback()}
-                            </div>
-
-                            {/* QR Preview */}
-                            <div className="w-14 h-14 bg-white border border-gray-200 rounded-xl flex items-center justify-center flex-shrink-0 p-1.5">
-                                {codigo ? (
-                                    <QRCode value={codigo} size={40} />
-                                ) : (
-                                    <div className="w-full h-full bg-gray-100 rounded-lg" />
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* ── Acciones ── */}
                     <div className="space-y-2 pt-1">
                         <button
                             onClick={handleSubmit}
-                            disabled={loading || !codigo.trim() || !precio}
+                            disabled={loading || !codigo}
                             className="w-full py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl text-sm font-semibold shadow-md shadow-purple-200 hover:opacity-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                         >
                             {loading
                                 ? <><FaSpinner className="animate-spin" size={13} /> Ingresando...</>
-                                : <><FaBoxOpen size={13} /> Ingresar al Stock</>
+                                : <><FaBoxOpen size={13} /> Ingresar al stock</>
                             }
                         </button>
                         <button
@@ -406,10 +313,9 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                             disabled={loading}
                             className="w-full py-2 text-[11px] text-gray-400 hover:text-gray-600 transition-colors"
                         >
-                            Solo marcar como terminado · ingresar al stock después
+                            Solo marcar como terminado · ingresar después
                         </button>
                     </div>
-
                 </div>
             </div>
         </div>

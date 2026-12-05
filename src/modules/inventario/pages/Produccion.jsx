@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { materialesDB } from '../../../utils/materialesNeonClient';
 import { getLocalDate } from '../../../utils/dateUtils';
-import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FaArrowLeft, FaTrash } from 'react-icons/fa';
 import toast, { Toaster } from 'react-hot-toast';
@@ -10,7 +9,6 @@ import ConfirmModal from '../../../components/ui/ConfirmModal';
 import { calcularCostos } from './produccion/calcularCostos.js';
 import { SUELDO_HORA_DEFECTO } from './produccion/constantes.js';
 import AnularModal from './produccion/components/AnularModal';
-import StockModal from './produccion/components/StockModal';
 import CostosModal from './produccion/components/CostosModal';
 import DetalleModal from './produccion/components/DetalleModal';
 import ProduccionForm from './produccion/components/ProduccionForm';
@@ -45,17 +43,6 @@ const Produccion = () => {
     const [motivoAnulacion, setMotivoAnulacion] = useState('');
 
     // Modal Enviar a Stock
-    const [showStockModal, setShowStockModal] = useState(false);
-    const [stockFormData, setStockFormData] = useState({
-        codigo: '',
-        lote: '',
-        cantidad: '',
-        precio: '',
-        precioReferencial: '',
-        tipo_producto: '',
-        metal: ''
-    });
-    const [sendingToStockItem] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
     // Modal Registrar Costos al Finalizar
@@ -70,7 +57,7 @@ const Produccion = () => {
     });
 
     useEffect(() => {
-        if (showStockModal || showCostosModal || showDetailModal || showAnularModal) {
+        if (showCostosModal || showDetailModal || showAnularModal) {
             document.body.style.overflow = 'hidden';
         } else {
             document.body.style.overflow = 'unset';
@@ -78,7 +65,7 @@ const Produccion = () => {
         return () => {
             document.body.style.overflow = 'unset';
         };
-    }, [showStockModal, showCostosModal, showDetailModal, showAnularModal]);
+    }, [showCostosModal, showDetailModal, showAnularModal]);
 
     const autoSelectedRef = useRef(null);
 
@@ -602,57 +589,6 @@ const Produccion = () => {
         }
     };
 
-    const handleAutoLoteStock = async () => {
-        if (!stockFormData.tipo_producto || !stockFormData.metal) {
-            toast.error("Falta Tipo de Producto o Metal");
-            return;
-        }
-        try {
-            const data = await productosExternosDB.getNextLote(stockFormData.tipo_producto, stockFormData.metal);
-            setStockFormData(prev => ({ ...prev, codigo: data.codigoUnico, lote: data.nextLote }));
-        } catch {
-            toast.error("Error generando Auto Lote");
-        }
-    };
-
-    const handleConfirmSendToStock = async (e) => {
-        e.preventDefault();
-        if (!stockFormData.codigo || !stockFormData.cantidad) {
-            toast.error('Código y Cantidad obligatorios');
-            return;
-        }
-
-        setLoading(true);
-        try {
-            const result = await productosExternosDB.enviarAStock({
-                codigo: stockFormData.codigo,
-                cantidad: parseInt(stockFormData.cantidad),
-                precio: stockFormData.precio ? parseFloat(stockFormData.precio) : null,
-                precioReferencial: stockFormData.precioReferencial ? parseFloat(stockFormData.precioReferencial) : null,
-                produccionId: sendingToStockItem.id_produccion,
-                codigo_produccion: sendingToStockItem.codigo_correlativo || `PR-${String(sendingToStockItem.id_produccion).padStart(4, '0')}`,
-                tipo_producto: stockFormData.tipo_producto,
-                costo: parseFloat(sendingToStockItem.costo_total_unitario) || 0,
-                nombre: (sendingToStockItem.nombre_producto || `${stockFormData.tipo_producto} - ${stockFormData.codigo}`).toUpperCase(),
-                material: sendingToStockItem.metal || '',
-                lote: stockFormData.lote || null,
-                imagen_url: sendingToStockItem.imagen_url || null
-            });
-
-            if (result) {
-                await produccionDB.markAsTransferred(sendingToStockItem.id_produccion, result.id);
-            }
-
-            toast.success('Producto enviado a stock correctamente');
-            setShowStockModal(false);
-            refrescar();
-        } catch (error) {
-            toast.error('Error al ingresar stock: ' + error.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
         setCurrentPage(1);
     }, [filterType, searchTerm]);
@@ -786,17 +722,6 @@ const Produccion = () => {
                 onClose={() => setShowAnularModal(false)}
                 onConfirm={handleConfirmAnular}
                 loading={loading}
-            />
-
-            {/* Modal Enviar a Stock */}
-            <StockModal
-                isOpen={showStockModal}
-                stockFormData={stockFormData}
-                setStockFormData={setStockFormData}
-                loading={loading}
-                onClose={() => setShowStockModal(false)}
-                onSubmit={handleConfirmSendToStock}
-                onAutoLote={handleAutoLoteStock}
             />
 
             {/* Modal Registrar Costos al Finalizar */}

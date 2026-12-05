@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
-import { FaPlus, FaEdit, FaTrash, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp, FaHistory, FaSlidersH, FaArchive } from 'react-icons/fa';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 import StockIngressModal from '../components/StockIngressModal';
+import AjusteStockModal from '../components/AjusteStockModal';
+import HistorialMovimientosModal from '../components/HistorialMovimientosModal';
 
 export default function Inventario() {
     const navigate = useNavigate();
@@ -24,13 +26,16 @@ export default function Inventario() {
         isOpen: false, title: '', message: '', onConfirm: () => { }
     });
 
+    const [productoAjuste, setProductoAjuste] = useState(null);
+    const [productoHistorial, setProductoHistorial] = useState(null);
+
     useEffect(() => { loadData(); }, []);
 
     const loadData = async () => {
         setLoading(true);
         try {
             const [prodData, pendData] = await Promise.all([
-                productosExternosDB.getAllConsolidated(),
+                productosExternosDB.getAll(),
                 produccionDB.getPendientesInventario()
             ]);
             setProductos(prodData);
@@ -57,11 +62,11 @@ export default function Inventario() {
     const handleDelete = (id, nombre) => {
         setConfirmModal({
             isOpen: true,
-            title: 'Eliminar Producto',
-            message: `¿Estás seguro de eliminar "${nombre}" del inventario?`,
+            title: 'Archivar producto',
+            message: `¿Archivar "${nombre}"? Dejará de aparecer en el inventario, pero su historial se conserva.`,
             onConfirm: async () => {
-                await productosExternosDB.delete(id);
-                toast.success('Producto eliminado');
+                await productosExternosDB.archivar(id);
+                toast.success('Producto archivado');
                 loadData();
             }
         });
@@ -73,13 +78,12 @@ export default function Inventario() {
 
     // ── Grid filtrado (ordenado por fecha de ingreso reciente: lo último ingresado primero) ──
     const filteredProductos = productos.filter(p => {
-        const hasStock = p.stock_actual > 0;
         const matchesSearch =
             (p.nombre?.toLowerCase().includes(searchTerm.toLowerCase())) ||
             (p.codigo_usuario?.toLowerCase().includes(searchTerm.toLowerCase()));
         const matchesCategory = !selectedCategory || (p.categoria?.toUpperCase() === selectedCategory);
         const matchesMetal = !selectedMetal || (p.material?.toUpperCase() === selectedMetal);
-        return hasStock && matchesSearch && matchesCategory && matchesMetal;
+        return matchesSearch && matchesCategory && matchesMetal;
     });
 
     const sortedProductos = [...filteredProductos].sort((a, b) => {
@@ -118,12 +122,20 @@ export default function Inventario() {
                     <Link to="/inventario-home" className="flex items-center gap-2 text-gray-600 text-sm font-semibold">
                         <FaArrowLeft size={13} /> Volver
                     </Link>
-                    <button
-                        onClick={() => navigate('/inventario/nuevo')}
-                        className="bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-slate-700 flex items-center gap-1.5"
-                    >
-                        <FaPlus size={11} /> Nuevo Producto
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => navigate('/stock-inicial')}
+                            className="text-gray-600 border border-gray-200 px-3 py-2 rounded-lg text-xs font-bold hover:bg-gray-50 flex items-center gap-1.5"
+                        >
+                            <FaPlus size={10} /> Carga inicial
+                        </button>
+                        <button
+                            onClick={() => navigate('/inventario/nuevo')}
+                            className="bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-slate-700 flex items-center gap-1.5"
+                        >
+                            <FaPlus size={11} /> Nuevo producto
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -308,20 +320,34 @@ export default function Inventario() {
                                             {fmt(stock * precio)}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
-                                            <div className="flex justify-center gap-3">
+                                            <div className="flex justify-center gap-2.5">
+                                                <button
+                                                    onClick={() => setProductoHistorial(p)}
+                                                    className="text-gray-400 hover:text-gray-600 transition"
+                                                    title="Historial"
+                                                >
+                                                    <FaHistory size={13} />
+                                                </button>
+                                                <button
+                                                    onClick={() => setProductoAjuste(p)}
+                                                    className="text-teal-500 hover:text-teal-700 transition"
+                                                    title="Ajustar stock"
+                                                >
+                                                    <FaSlidersH size={13} />
+                                                </button>
                                                 <button
                                                     onClick={() => navigate(`/inventario/editar/${p.id}`)}
                                                     className="text-blue-400 hover:text-blue-600 transition"
                                                     title="Editar"
                                                 >
-                                                    <FaEdit size={14} />
+                                                    <FaEdit size={13} />
                                                 </button>
                                                 <button
                                                     onClick={() => handleDelete(p.id, p.nombre)}
-                                                    className="text-red-400 hover:text-red-600 transition"
-                                                    title="Eliminar"
+                                                    className="text-gray-300 hover:text-red-500 transition"
+                                                    title="Archivar"
                                                 >
-                                                    <FaTrash size={14} />
+                                                    <FaArchive size={13} />
                                                 </button>
                                             </div>
                                         </td>
@@ -378,6 +404,22 @@ export default function Inventario() {
                     onCancel={() => setShowStockIngressModal(false)}
                 />
             )}
+
+            {productoAjuste && (
+                <AjusteStockModal
+                    producto={productoAjuste}
+                    onClose={() => setProductoAjuste(null)}
+                    onDone={loadData}
+                />
+            )}
+
+            {productoHistorial && (
+                <HistorialMovimientosModal
+                    producto={productoHistorial}
+                    onClose={() => setProductoHistorial(null)}
+                />
+            )}
+
             <ConfirmModal
                 isOpen={confirmModal.isOpen}
                 onClose={() => setConfirmModal({ ...confirmModal, isOpen: false })}

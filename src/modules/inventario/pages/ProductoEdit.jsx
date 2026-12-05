@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
@@ -108,19 +108,18 @@ const ProductoEdit = () => {
 
     const generarCodigoUnico = async () => {
         if (!formData.categoria || !formData.material) {
-            alert('Por favor selecciona Categoría y Material primero para calcular el lote correcto.');
+            alert('Por favor selecciona Categoría y Material primero para calcular el código.');
             return;
         }
-        
+
         try {
-            const data = await productosExternosDB.getNextLote(formData.categoria, formData.material);
+            const data = await productosExternosDB.getNextCodigo(formData.categoria, formData.material);
             setFormData(prev => ({
                 ...prev,
-                codigo_usuario: data.codigoUnico,
-                lote: data.nextLote
+                codigo_usuario: data.codigo,
             }));
         } catch (error) {
-            console.error('Error obteniendo lote:', error);
+            console.error('Error obteniendo código:', error);
             alert('Error al generar el código.');
         }
     };
@@ -140,8 +139,6 @@ const ProductoEdit = () => {
                 ...formData,
                 costo: parseFloat(formData.costo),
                 precio: parseFloat(formData.precio),
-                stock_actual: parseInt(formData.stock_actual) || 0,
-                stock_minimo: 0,
                 precio_adicional: formData.precio_adicional ? parseFloat(formData.precio_adicional) : null,
                 imagen_url: null, // REGLA DE ORO: siempre null en inventario
                 material: formData.material,
@@ -314,16 +311,18 @@ const ProductoEdit = () => {
                                     type="text"
                                     name="codigo_usuario"
                                     value={formData.codigo_usuario}
-                                    onChange={handleChange}
-                                    className={`flex-1 px-3 py-2 border rounded-lg text-sm font-mono transition-all outline-none border-gray-300 focus:ring-1 focus:ring-blue-500 uppercase`}
-                                    placeholder="Ej: AN-ALP-L001"
+                                    readOnly
+                                    className={`flex-1 px-3 py-2 border rounded-lg text-sm font-mono transition-all outline-none border-gray-300 bg-gray-50 uppercase`}
+                                    placeholder="Ej: ARE-ALP-001"
                                 />
                                 <button
                                     type="button"
                                     onClick={generarCodigoUnico}
-                                    className="px-3 py-2 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-bold transition-colors whitespace-nowrap"
+                                    disabled={Boolean(formData.codigo_usuario)}
+                                    className="px-3 py-2 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-bold transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                                    title={formData.codigo_usuario ? 'El código ya está asignado' : 'Generar código'}
                                 >
-                                    Auto Lote
+                                    Generar
                                 </button>
                             </div>
                         </div>
@@ -346,13 +345,10 @@ const ProductoEdit = () => {
                     <div className="grid grid-cols-3 gap-4">
                         <div>
                             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Stock Actual</label>
-                            <input
-                                type="number"
-                                name="stock_actual"
-                                value={formData.stock_actual}
-                                onChange={handleChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-bold text-center focus:ring-1 focus:ring-blue-500 outline-none"
-                            />
+                            <div className="w-full px-3 py-2 border border-gray-100 rounded-lg text-sm font-bold text-center bg-gray-50 text-gray-600">
+                                {formData.stock_actual}
+                            </div>
+                            <p className="text-[9px] text-gray-400 mt-1 leading-tight">Se cambia con “Ajustar” en Inventario.</p>
                         </div>
                         <div>
                             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Costo Total (S/)</label>

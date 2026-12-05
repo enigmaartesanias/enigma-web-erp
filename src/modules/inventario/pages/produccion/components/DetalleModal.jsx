@@ -84,12 +84,22 @@ const DetalleModal = ({
                             <span className="text-[10px] text-gray-400 uppercase block">Horas reales</span>
                             <span className="font-semibold text-gray-700">{parseFloat(selectedItem.horas_trabajo_real || 0).toFixed(2)} h</span>
                         </div>
+                        <div className="bg-amber-50 p-2.5 rounded-lg border border-amber-100">
+                            <span className="text-[10px] text-amber-600 uppercase block">Merma</span>
+                            <span className="font-semibold text-amber-800">
+                                {parseFloat(selectedItem.merma_porcentaje || 0).toFixed(0)}% · {((parseFloat(selectedItem.peso_material_gramos || 0)) * (parseFloat(selectedItem.merma_porcentaje || 0) / 100)).toFixed(2)} g
+                            </span>
+                        </div>
                     </div>
 
                     <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 space-y-1.5">
                         <div className="flex justify-between items-center text-[11px]">
-                            <span className="text-gray-500">Material</span>
+                            <span className="text-gray-500">Material (incl. merma)</span>
                             <span className="font-semibold text-gray-700">S/ {parseFloat(selectedItem.costo_materiales || 0).toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between items-center text-[11px]">
+                            <span className="text-amber-600">Costo de merma</span>
+                            <span className="font-semibold text-amber-700">S/ {parseFloat(selectedItem.costo_merma || 0).toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between items-center text-[11px]">
                             <span className="text-gray-500">Mano de obra</span>

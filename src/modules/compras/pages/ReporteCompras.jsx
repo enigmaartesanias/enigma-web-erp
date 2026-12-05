@@ -190,9 +190,6 @@ export default function ReporteCompras() {
                                             Fecha
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                                            Proveedor
-                                        </th>
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                                             Producto
                                         </th>
                                         <th className="px-4 py-3 text-center text-xs font-medium text-gray-700 uppercase tracking-wider">
@@ -214,9 +211,6 @@ export default function ReporteCompras() {
                                         <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                                             <td className="px-4 py-3 text-sm text-gray-600">
                                                 {formatFecha(item.fecha_compra)}
-                                            </td>
-                                            <td className="px-4 py-3 text-sm text-gray-600">
-                                                {item.proveedor_nombre || 'Sin proveedor'}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900">
                                                 {item.nombre_item}

@@ -1,5 +1,6 @@
 import React from 'react';
-import { FaTimes, FaHammer, FaSpinner, FaCheck } from 'react-icons/fa';
+import { FaTimes, FaHammer, FaSpinner, FaCheck, FaExclamationTriangle } from 'react-icons/fa';
+import { MERMAS_DISPONIBLES } from '../constantes.js';
 
 const CostosModal = ({
     isOpen,
@@ -16,6 +17,8 @@ const CostosModal = ({
     const cantidad = parseInt(itemToFinish.cantidad) || 1;
     const nombreProducto = (itemToFinish.nombre_producto || `${itemToFinish.tipo_producto} · ${itemToFinish.metal}`).toUpperCase();
     const isValid = calculoAvanzadoLive.isValid;
+    const stockOk = calculoAvanzadoLive.stockSuficiente;
+    const mermaActual = Number(calculoAvanzadoLive.mermaPorcentaje) || 0;
 
     return (
         <div
@@ -94,11 +97,11 @@ const CostosModal = ({
                             </div>
                         </div>
 
-                        {/* Peso en Gramos */}
+                        {/* Peso en Gramos + Merma */}
                         <div>
                             <div className="flex justify-between items-center mb-1">
                                 <label className="font-semibold text-gray-600 uppercase" style={{ fontSize: '9px' }}>Peso Total Lote (g)</label>
-                                <span className="text-gray-500 font-normal" style={{ fontSize: '9px' }}>Metal: S/ {calculoAvanzadoLive.precioGramo.toFixed(2)}/g</span>
+                                <span className="text-gray-500 font-normal" style={{ fontSize: '9px' }}>Metal: S/ {calculoAvanzadoLive.precio100g.toFixed(4)} / 100 g</span>
                             </div>
                             <input
                                 type="number" step="0.01" min="0" placeholder="0.00"
@@ -107,6 +110,35 @@ const CostosModal = ({
                                 style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
                                 className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs font-medium"
                             />
+                            <div className="flex items-center justify-between mt-1.5 gap-2">
+                                <span className="text-gray-500 font-semibold uppercase" style={{ fontSize: '9px' }}>Merma</span>
+                                <div className="flex gap-1">
+                                    {MERMAS_DISPONIBLES.map((pct) => (
+                                        <button
+                                            key={pct}
+                                            type="button"
+                                            onClick={() => setCostosFormData(prev => ({ ...prev, merma_porcentaje: String(pct) }))}
+                                            style={{
+                                                fontSize: '10px',
+                                                backgroundColor: mermaActual === pct ? '#065f46' : '#ffffff',
+                                                color: mermaActual === pct ? '#ffffff' : '#334155',
+                                                borderColor: mermaActual === pct ? '#065f46' : '#cbd5e1'
+                                            }}
+                                            className="px-2 py-0.5 border rounded-lg font-bold"
+                                        >
+                                            {pct}%
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            {!stockOk && (
+                                <div className="mt-1.5 flex items-start gap-1 text-red-600" style={{ fontSize: '9px' }}>
+                                    <FaExclamationTriangle size={9} className="mt-0.5 flex-shrink-0" />
+                                    <span>
+                                        Stock insuficiente: hay {calculoAvanzadoLive.stockDisponible.toFixed(2)} g y se requieren {calculoAvanzadoLive.pesoConMerma.toFixed(2)} g. Registra un ingreso en Materiales.
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -119,13 +151,24 @@ const CostosModal = ({
 
                         <div className="grid grid-cols-2 gap-2 text-gray-600">
                             <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-gray-100">
-                                <span className="text-gray-500 block uppercase font-normal" style={{ fontSize: '9px' }}>Costo Metal Lote</span>
+                                <span className="text-gray-500 block uppercase font-normal" style={{ fontSize: '9px' }}>Costo base</span>
+                                <span className="font-semibold text-gray-800 text-xs">S/ {calculoAvanzadoLive.costoBase.toFixed(2)}</span>
+                            </div>
+                            <div style={{ backgroundColor: '#fffbeb', borderColor: '#fde68a' }} className="p-2 rounded-lg border">
+                                <span className="text-amber-700 block uppercase font-normal" style={{ fontSize: '9px' }}>Merma {mermaActual}%</span>
+                                <span className="font-semibold text-amber-800 text-xs">S/ {calculoAvanzadoLive.costoMerma.toFixed(2)}</span>
+                            </div>
+                            <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-gray-100">
+                                <span className="text-gray-500 block uppercase font-normal" style={{ fontSize: '9px' }}>Material total</span>
                                 <span className="font-semibold text-gray-800 text-xs">S/ {calculoAvanzadoLive.costoMetal.toFixed(2)}</span>
                             </div>
                             <div style={{ backgroundColor: '#f8fafc' }} className="p-2 rounded-lg border border-gray-100">
                                 <span className="text-gray-500 block uppercase font-normal" style={{ fontSize: '9px' }}>Mano Obra + Desgaste</span>
                                 <span className="font-semibold text-gray-800 text-xs">S/ {(calculoAvanzadoLive.costoManoObra + calculoAvanzadoLive.costoDesgaste).toFixed(2)}</span>
                             </div>
+                        </div>
+                        <div className="text-center text-gray-500" style={{ fontSize: '9px' }}>
+                            Consumo real: <span className="font-semibold text-gray-700">{calculoAvanzadoLive.pesoConMerma.toFixed(2)} g</span> (incluye merma)
                         </div>
 
                         {/* Costo Unitario Resultante destacado */}

@@ -126,7 +126,11 @@ const ProduccionForm = ({
                                 required
                             >
                                 <option value="">-- Selecciona metal --</option>
-                                {metalesDisponibles.map(m => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                                {metalesDisponibles.map(m => (
+                                    <option key={m.id} value={m.nombre}>
+                                        {m.nombre} · {Number(m.stock_actual || 0).toFixed(2)} {m.unidad}
+                                    </option>
+                                ))}
                             </select>
                         </div>
                         <div>

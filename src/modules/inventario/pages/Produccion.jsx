@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { produccionDB } from '../../../utils/produccionNeonClient';
+import { materialesDB } from '../../../utils/materialesNeonClient';
 import { getLocalDate } from '../../../utils/dateUtils';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -64,7 +65,8 @@ const Produccion = () => {
         costo_insumos_extra: '',
         peso_material_gramos: '',
         horas_trabajo_real: '',
-        sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2)
+        sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
+        merma_porcentaje: '3'
     });
 
     useEffect(() => {
@@ -322,14 +324,31 @@ const Produccion = () => {
             return;
         }
 
+        let consumoRevertido = false;
         try {
             setLoading(true);
+            await materialesDB.revertirConsumoProduccion(itemToAnular.id_produccion);
+            consumoRevertido = true;
             await produccionDB.anular(itemToAnular.id_produccion, motivoAnulacion.trim().toUpperCase());
-            toast.success('Producción anulada correctamente');
+            toast.success('Producción anulada y stock devuelto');
             setShowAnularModal(false);
             setItemToAnular(null);
             refrescar();
         } catch (error) {
+            // Si se devolvió el stock pero falló la anulación, restauramos el consumo
+            // para no dejar el inventario descuadrado.
+            if (consumoRevertido) {
+                try {
+                    await materialesDB.registrarConsumoProduccion({
+                        produccionId: itemToAnular.id_produccion,
+                        materialNombre: itemToAnular.metal,
+                        pesoGramos: Number(itemToAnular.peso_material_gramos) || 0,
+                        mermaPorcentaje: Number(itemToAnular.merma_porcentaje) || 0
+                    });
+                } catch (restoreError) {
+                    console.error('No se pudo restaurar el consumo tras fallar la anulación:', restoreError);
+                }
+            }
             toast.error('Error al anular: ' + error.message);
         } finally {
             setLoading(false);
@@ -351,6 +370,7 @@ const Produccion = () => {
             confirmColor: 'red',
             onConfirm: async () => {
                 try {
+                    await materialesDB.revertirConsumoProduccion(item.id_produccion);
                     await produccionDB.delete(item.id_produccion);
                     toast.success('Producción eliminada correctamente');
                     refrescar();
@@ -369,7 +389,8 @@ const Produccion = () => {
             costo_insumos_extra: item.costo_insumos_extra ? String(item.costo_insumos_extra) : '',
             peso_material_gramos: item.peso_material_gramos ? String(item.peso_material_gramos) : '',
             horas_trabajo_real: item.horas_trabajo_real ? String(item.horas_trabajo_real) : '',
-            sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2)
+            sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
+            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3'
         });
         setShowCostosModal(true);
     };
@@ -377,39 +398,76 @@ const Produccion = () => {
     const handleConfirmTerminarWithCostos = async () => {
         if (!itemToFinish) return;
 
-        const { costoMetal, costoManoObra, costoDesgaste, insumosExtra, precioSugeridoUnitario, isValid } = calculoAvanzadoLive;
+        const {
+            costoManoObra,
+            costoDesgaste,
+            insumosExtra,
+            precioSugeridoUnitario,
+            isValid,
+            materialEncontrado,
+            stockSuficiente
+        } = calculoAvanzadoLive;
 
+        if (!materialEncontrado) {
+            toast.error(`El metal "${itemToFinish.metal}" no existe en el catálogo de materiales.`);
+            return;
+        }
+        if (!stockSuficiente) {
+            toast.error('Stock insuficiente. Registra inventario inicial o una compra en Materiales.');
+            return;
+        }
         if (!isValid) {
             toast.error('Ingresa las horas de trabajo real. El costo resultante debe ser mayor a 0 S/.');
             return;
         }
 
+        let consumo = null;
         try {
             setLoading(true);
+
+            consumo = await materialesDB.registrarConsumoProduccion({
+                produccionId: itemToFinish.id_produccion,
+                materialNombre: itemToFinish.metal,
+                pesoGramos: parseFloat(costosFormData.peso_material_gramos) || 0,
+                mermaPorcentaje: parseFloat(costosFormData.merma_porcentaje) || 0
+            });
+
+            if (!consumo) {
+                throw new Error('Debes ingresar el peso del material usado.');
+            }
 
             await produccionDB.updateCostosReales(itemToFinish.id_produccion, {
                 peso_material_gramos: parseFloat(costosFormData.peso_material_gramos) || 0,
                 horas_trabajo_real: parseFloat(costosFormData.horas_trabajo_real) || 0,
                 costo_insumos_extra: insumosExtra,
-                costo_materiales: costoMetal,
+                costo_materiales: consumo.costo_total,
                 mano_de_obra: costoManoObra,
                 costo_herramientas: costoDesgaste,
-                precio_sugerido: precioSugeridoUnitario
+                precio_sugerido: precioSugeridoUnitario,
+                merma_porcentaje: consumo.merma_porcentaje,
+                costo_merma: consumo.costo_merma
             });
 
             await produccionDB.updateEstado(itemToFinish.id_produccion, 'terminado');
 
             if (itemToFinish.tipo_produccion === 'STOCK') {
                 await produccionDB.marcarPendienteInventario(itemToFinish.id_produccion);
-                toast.success('✅ Producción terminada. Quedó lista para ingreso en Inventario.');
+                toast.success('✅ Producción terminada. Material descontado del stock.');
             } else {
-                toast.success('✅ Producción de pedido terminada correctamente.');
+                toast.success('✅ Producción de pedido terminada. Material descontado del stock.');
             }
 
             refrescar();
             setShowCostosModal(false);
             setItemToFinish(null);
         } catch (error) {
+            if (consumo) {
+                try {
+                    await materialesDB.revertirConsumoProduccion(itemToFinish.id_produccion);
+                } catch (revertError) {
+                    console.error('No se pudo revertir el consumo:', revertError);
+                }
+            }
             toast.error('Error al terminar producción: ' + error.message);
         } finally {
             setLoading(false);
@@ -434,6 +492,9 @@ const Produccion = () => {
 
         try {
             if (editingId) {
+                const itemOriginal = produccion.find(p => String(p.id_produccion) === String(editingId));
+                const estabaTerminado = itemOriginal?.estado_produccion === 'terminado';
+
                 const payload = {
                     metal: formData.metal,
                     tipo_producto: formData.tipo_producto,
@@ -456,8 +517,48 @@ const Produccion = () => {
                     sueldo_hora_objetivo: parseFloat(formData.sueldo_hora_objetivo) || SUELDO_HORA_DEFECTO
                 };
 
-                await produccionDB.update(editingId, payload);
-                toast.success('Producción actualizada correctamente');
+                if (estabaTerminado) {
+                    await materialesDB.revertirConsumoProduccion(editingId);
+                }
+
+                try {
+                    await produccionDB.update(editingId, payload);
+
+                    if (estabaTerminado && formData.estado_produccion === 'terminado') {
+                        const peso = parseFloat(formData.peso_material_gramos) || 0;
+                        if (peso > 0) {
+                            const consumo = await materialesDB.registrarConsumoProduccion({
+                                produccionId: editingId,
+                                materialNombre: formData.metal,
+                                pesoGramos: peso,
+                                mermaPorcentaje: Number(itemOriginal?.merma_porcentaje) || 3
+                            });
+                            if (consumo) {
+                                await produccionDB.updateMermaCostos(editingId, {
+                                    costo_materiales: consumo.costo_total,
+                                    costo_merma: consumo.costo_merma,
+                                    merma_porcentaje: consumo.merma_porcentaje
+                                });
+                            }
+                        }
+                    }
+
+                    toast.success('Producción actualizada correctamente');
+                } catch (errorEdicion) {
+                    if (estabaTerminado) {
+                        try {
+                            await materialesDB.registrarConsumoProduccion({
+                                produccionId: editingId,
+                                materialNombre: itemOriginal.metal,
+                                pesoGramos: itemOriginal.peso_material_gramos,
+                                mermaPorcentaje: Number(itemOriginal.merma_porcentaje) || 0
+                            });
+                        } catch (revertError) {
+                            console.error('No se pudo restaurar el consumo anterior:', revertError);
+                        }
+                    }
+                    throw errorEdicion;
+                }
             } else {
                 const rawPedidoId = String(formData.pedido_id || '').split('-')[0];
                 const parsedPedidoId = parseInt(rawPedidoId, 10);
@@ -608,6 +709,35 @@ const Produccion = () => {
                     <span className="font-medium">Enigma Sistema ERP</span>
                 </Link>
             </div>
+
+            {/* Resumen compacto de materiales */}
+            {metalesDisponibles.length > 0 && (
+                <div className="max-w-4xl mx-auto mb-4 bg-white border border-gray-200 rounded-xl p-3">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                        <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Materiales en stock</h3>
+                        <Link to="/materiales" className="text-[10px] font-bold text-blue-600 hover:text-blue-700 uppercase">
+                            Gestionar
+                        </Link>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        {metalesDisponibles.map((m) => {
+                            const tieneStock = Number(m.stock_actual) > 0;
+                            return (
+                                <span
+                                    key={m.id}
+                                    className={`px-2 py-1 rounded-lg border text-[10px] font-semibold uppercase ${
+                                        tieneStock
+                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                            : 'bg-gray-50 border-gray-200 text-gray-500'
+                                    }`}
+                                >
+                                    {m.nombre}: {Number(m.stock_actual || 0).toFixed(2)} {m.unidad}
+                                </span>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
 
             {/* Formulario */}
             <ProduccionForm

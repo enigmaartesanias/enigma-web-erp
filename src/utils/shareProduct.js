@@ -141,7 +141,7 @@ export const buildShareFile = (producto) => {
 
 /** Precarga la imagen para que el toque en "Enviar" sea inmediato. */
 export const prefetchShareFile = (producto) => {
-    buildShareFile(producto).catch(() => {});
+    buildShareFile(producto).catch(() => { });
 };
 
 const copyToClipboard = async (text) => {

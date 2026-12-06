@@ -1,0 +1,19 @@
+name = "enigma-terminal"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+# Secretos (NO en este archivo):
+#   DATABASE_URL        -> wrangler secret put DATABASE_URL
+#   OPENROUTER_API_KEY  -> wrangler secret put OPENROUTER_API_KEY
+#   SUPABASE_URL        -> wrangler secret put SUPABASE_URL
+#   SUPABASE_ANON_KEY   -> wrangler secret put SUPABASE_ANON_KEY
+# En local van en worker/.dev.vars (ignorado por git).
+
+[vars]
+MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+# Para agregar respaldo pagado, separa con coma (se intenta en orden):
+# MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free,deepseek/deepseek-v4.1-flash-1017"
+ALLOWED_ORIGINS = "https://artesaniasenigma.com,https://www.artesaniasenigma.com,https://aldoartesanias.web.app,https://aldoartesanias.firebaseapp.com"
+
+[observability]
+enabled = true

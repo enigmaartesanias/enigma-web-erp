@@ -69,6 +69,7 @@ import Gastos from './modules/gastos/pages/Gastos';
 import Deudas from './modules/gastos/pages/Deudas';
 import TiposProducto from './modules/configuracion/pages/TiposProducto';
 import Dashboard from './pages/Dashboard';
+import TerminalPage from './pages/Terminal/Terminal';
 
 const MainContent = () => {
     const location = useLocation();
@@ -100,6 +101,7 @@ const MainContent = () => {
         location.pathname.startsWith('/stock-inicial') ||
         location.pathname.startsWith('/compartir-precios') ||
         location.pathname.startsWith('/dashboard-master') ||
+        location.pathname.startsWith('/terminal') ||
         location.pathname.startsWith('/dashboard');
 
     const hideHeaderFooter = isAdmin || isInventarioModule;
@@ -167,6 +169,7 @@ const MainContent = () => {
                 <Route path="/deudas" element={<PrivateRoute><Deudas /></PrivateRoute>} />
                 <Route path="/configuracion/tipos-producto" element={<PrivateRoute><TiposProducto /></PrivateRoute>} />
                 <Route path="/dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
+                <Route path="/terminal" element={<PrivateRoute><TerminalPage /></PrivateRoute>} />
             </Routes>
             {!hideHeaderFooter && (
                 <>

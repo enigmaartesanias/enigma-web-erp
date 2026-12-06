@@ -1,0 +1,5 @@
+# Copiar a .dev.vars y completar. No commitear.
+DATABASE_URL=postgresql://erp_lectura:CAMBIAR@HOST/neondb?sslmode=require
+OPENROUTER_API_KEY=sk-or-v1-CAMBIAR
+SUPABASE_URL=https://PROYECTO.supabase.co
+SUPABASE_ANON_KEY=CAMBIAR

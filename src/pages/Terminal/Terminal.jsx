@@ -6,11 +6,8 @@ import './terminal.css';
 
 const WORKER_URL = (import.meta.env.VITE_TERMINAL_URL || '').replace(/\/+$/, '');
 
-const EJEMPLOS = [
-    '¿cuánto falta cobrar?',
-    '¿cuántas pulseras de cobre se vendieron?',
-    'pedidos con saldo pendiente',
-];
+const DEBUG = typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('debug') === '1';
 
 function valorCelda(value) {
     if (value === null || value === undefined) return <span className="term-null">∅</span>;
@@ -201,18 +198,6 @@ const TerminalPage = () => {
                 {messages.length === 0 && (
                     <div className="term-empty">
                         <p className="term-empty-line">&gt; esperando consulta</p>
-                        <div className="term-examples">
-                            {EJEMPLOS.map((ej) => (
-                                <button
-                                    key={ej}
-                                    type="button"
-                                    className="term-example"
-                                    onClick={() => enviar(ej)}
-                                >
-                                    {ej}
-                                </button>
-                            ))}
-                        </div>
                     </div>
                 )}
 
@@ -235,7 +220,6 @@ const TerminalPage = () => {
                                         {m.avisos.map((a, j) => <li key={j}>{a}</li>)}
                                     </ul>
                                 )}
-                                {m.modelo && <div className="term-meta">{m.modelo}</div>}
                             </div>
                         );
                     }
@@ -276,7 +260,6 @@ const TerminalPage = () => {
                             <div className="term-meta">
                                 {m.rowCount} fila{m.rowCount === 1 ? '' : 's'}
                                 {m.rowCount >= 200 ? ' · límite 200' : ''}
-                                {m.modelo ? ` · ${m.modelo}` : ''}
                             </div>
 
                             {m.avisos && m.avisos.length > 0 && (
@@ -285,7 +268,12 @@ const TerminalPage = () => {
                                 </ul>
                             )}
 
-                            <code className="term-sql">{m.sql}</code>
+                            {DEBUG && m.sql && (
+                                <details className="term-sql-wrap">
+                                    <summary>sql ejecutado</summary>
+                                    <code className="term-sql">{m.sql}</code>
+                                </details>
+                            )}
                         </div>
                     );
                 })}

@@ -2,6 +2,10 @@ name = "enigma-terminal"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
 
+# URL pública: https://enigma-terminal.aldoartesanias.workers.dev
+workers_dev = true
+preview_urls = false
+
 # Secretos (NO en este archivo):
 #   DATABASE_URL        -> wrangler secret put DATABASE_URL
 #   OPENROUTER_API_KEY  -> wrangler secret put OPENROUTER_API_KEY

@@ -100,30 +100,6 @@
     font-size: 13px;
 }
 
-.term-examples {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-}
-
-.term-example {
-    background: transparent;
-    border: 1px solid var(--term-line);
-    color: var(--term-dim);
-    font-family: var(--term-mono);
-    font-size: 12.5px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    text-align: left;
-}
-
-.term-example:active {
-    background: var(--term-surface-2);
-    color: var(--term-text);
-}
-
 .term-q {
     display: flex;
     gap: 8px;
@@ -232,6 +208,37 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
+}
+
+.term-sql-wrap {
+    margin-top: 2px;
+}
+
+.term-sql-wrap summary {
+    color: #5c5c66;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    list-style: none;
+    width: fit-content;
+    padding: 2px 0;
+}
+
+.term-sql-wrap summary::-webkit-details-marker {
+    display: none;
+}
+
+.term-sql-wrap summary::before {
+    content: "› ";
+}
+
+.term-sql-wrap[open] summary::before {
+    content: "⌄ ";
+}
+
+.term-sql-wrap[open] summary {
+    margin-bottom: 4px;
 }
 
 .term-falta {

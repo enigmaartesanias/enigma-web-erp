@@ -156,3 +156,27 @@ npx wrangler deploy
 
 El nombre del Worker es `enigma-terminal`. El modelo y los orígenes permitidos están en
 `wrangler.toml`; los secretos nunca se suben al repositorio.
+
+### Producción
+
+URL pública: `https://enigma-terminal.aldoartesanias.workers.dev`
+
+```bash
+cd worker
+npx wrangler secret bulk .dev.vars   # sube los 4 secretos
+npx wrangler deploy
+```
+
+El ERP debe apuntar a esa URL antes de compilar:
+
+```text
+VITE_TERMINAL_URL=https://enigma-terminal.aldoartesanias.workers.dev
+```
+
+```bash
+npm run build
+firebase deploy --only hosting
+```
+
+La primera vez, la cuenta necesita un subdominio `workers.dev` registrado (se puede
+crear por API con `PUT /accounts/{id}/workers/subdomain`).

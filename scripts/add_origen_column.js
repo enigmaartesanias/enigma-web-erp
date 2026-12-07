@@ -1,7 +1,9 @@
 import { neon } from '@neondatabase/serverless';
 
-// Hardcoding for immediate execution or relying on process.env from context
-const sql = neon("postgresql://neondb_owner:npg_6mP8wXMeWJav@ep-round-recipe-a8774787-pooler.eastus2.azure.neon.tech/neondb?sslmode=require");
+// La cadena se toma del entorno; nunca se hardcodea una credencial.
+const url = process.env.NEON_DATABASE_URL;
+if (!url) throw new Error("Falta NEON_DATABASE_URL en el entorno");
+const sql = neon(url);
 
 async function addOrigenColumn() {
     try {

@@ -19,7 +19,7 @@ Ejecuta el script SQL en tu consola de Neon DB:
 # Copiar y pegar el contenido de scripts/neon_pedidos_schema.sql
 
 # Opción B: Usando psql
-psql "postgresql://neondb_owner:npg_PIU3bHc7oXTt@ep-bitter-pond-ahd82tev-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require" -f scripts/neon_pedidos_schema.sql
+psql "$ADMIN_DATABASE_URL" -f scripts/neon_pedidos_schema.sql
 ```
 
 ### Paso 2: Ejecutar Script de Migración

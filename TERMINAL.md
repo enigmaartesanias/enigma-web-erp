@@ -99,10 +99,13 @@ Rol `erp_lectura`: `SELECT` solo en esas cuatro tablas, `default_transaction_rea
 
 Reglas de negocio que el prompt ya conoce:
 
-- `cancelado = true` significa pagado/cerrado, no anulado.
+- `cancelado = true` significa pagado/cerrado, no anulado; es la marca de venta concretada.
+- Un pedido con `cancelado = false` aún no es venta y no cuenta en totales de venta ni de productos.
 - El estado real de entrega es `estado_pedido`; `entregado` siempre es `false`.
 - Dinero pagado = `pedidos.monto_a_cuenta`; `monto_saldo = precio_total - monto_a_cuenta`.
-- "Vendida/pagada" = `COALESCE(monto_saldo, 0) <= 0` y no `cancelado`.
+- "Vendida/pagada" = `cancelado = true` (equivale a `COALESCE(monto_saldo, 0) <= 0`).
+- Valor de productos = `SUM(detalles_pedido.cantidad * precio_unitario)`; no incluye envío.
+  `pedidos.precio_total` incluye el envío: solo se usa si piden explícitamente "con envío".
 - Fechas en `America/Lima`, salvo `fecha_pedido` exactamente a las 00:00 UTC.
 - Nombres de cliente se buscan en `pedidos.nombre_cliente` con `lower(btrim(...))`;
   no hay FK `pedidos → clientes`. Si hay homónimos, se listan, no se suman.
@@ -116,6 +119,18 @@ Reglas de negocio que el prompt ya conoce:
 3. **SQL:** una sola consulta de lectura, sin comentarios, sin DDL ni escrituras.
 4. **Base de datos:** el rol no tiene permisos sobre otras tablas, aunque el SQL las nombre.
 5. **Límites:** `LIMIT 200` y timeout de 5 s.
+
+### Roles de base de datos
+
+| Rol | Dónde se usa | Permisos |
+|---|---|---|
+| `neondb_owner` | Solo administración (`ADMIN_DATABASE_URL` en `.env`) | Dueño: DDL y DML |
+| `erp_app` | Navegador del ERP (`VITE_DATABASE_URL`) | DML en tablas de la app; sin DDL ni `TRUNCATE` |
+| `erp_lectura` | Worker del terminal | Solo `SELECT` en 4 tablas |
+
+La contraseña de `neondb_owner` fue rotada el 7/12/2026 porque su cadena estuvo expuesta
+en el bundle público. Pendiente: mover las ~190 consultas del navegador al Worker para
+que el navegador no tenga ninguna credencial de base de datos.
 
 ## Despliegue y actualización
 
@@ -179,8 +194,11 @@ ampliar después.
 - `fecha_pedido` puede mostrarse como `2026-11-30T01:39:34.700Z`; conviene formatear fechas
   como `YYYY-MM-DD` desde el prompt (Fase 3).
 - Fase 3 pendiente: batería de preguntas reales y ajuste fino del prompt.
-- El ERP sigue usando la cadena de `neondb_owner` en el JavaScript del navegador; es el
-  riesgo pendiente más importante (mover esas consultas a un backend).
+- El ERP ya no usa `neondb_owner` en el navegador: desde el 7/12/2026 usa `erp_app`
+  (DML sin DDL). La clave del owner fue rotada. Pendiente: migrar las consultas al Worker
+  para que el navegador no tenga ninguna credencial.
+- Los scripts de administración deben usar `ADMIN_DATABASE_URL`; `VITE_DATABASE_URL`
+  ahora es `erp_app` y no puede crear ni alterar tablas.
 - Rotar la clave de OpenRouter usada durante el desarrollo y actualizar el secreto:
   ```bash
   cd worker

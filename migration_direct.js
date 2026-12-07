@@ -1,7 +1,8 @@
 
 import { neon } from '@neondatabase/serverless';
 
-const url = "postgresql://neondb_owner:npg_PIU3bHc7oXTt@ep-bitter-pond-ahd82tev-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require";
+const url = process.env.ADMIN_DATABASE_URL;
+if (!url) throw new Error("Falta ADMIN_DATABASE_URL en el entorno");
 const sql = neon(url);
 
 async function run() {

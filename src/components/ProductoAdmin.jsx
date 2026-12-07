@@ -7,6 +7,7 @@ import ImageModal from './ImageModal';
 import { generateSlug } from '../utils';
 import { getSupabaseThumbUrl } from '../utils/imageUrl';
 import { prefetchShareFile, shareProduct } from '../utils/shareProduct';
+import { getWebProductos, actualizarEstadoVinculo, desvincularWeb } from '../utils/webSyncClient';
 import {
     FaEdit,
     FaTrash,
@@ -43,6 +44,7 @@ const DEFAULT_FORM_DATA = {
     weight_grams: '',
     dimensions: '',
     process_technique: '',
+    estado_publicacion: 'borrador',
     shipping_info: 'Envíos a todo el Perú por Shalom y Olva Courier.',
     payment_info: 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
     custom_order_terms: 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
@@ -85,6 +87,9 @@ const ProductoAdmin = () => {
     const [sharingId, setSharingId] = useState(null);
     const [shareFeedback, setShareFeedback] = useState(null);
 
+    // Piezas enviadas desde el ERP: código, nombre, material y cantidad son de solo lectura.
+    const esVinculado = Boolean(editingProducto?.codigo_produccion);
+
     useEffect(() => {
         if (!shareFeedback) return undefined;
         const timer = setTimeout(() => setShareFeedback(null), 2600);
@@ -109,13 +114,9 @@ const ProductoAdmin = () => {
     const fetchProductos = async () => {
         try {
             setLoading(true);
-            const { data, error } = await supabase
-                .from('productos')
-                .select('*, categorias(nombre), producto_material(material_id)')
-                .order('created_at', { ascending: false })
-                .order('id', { ascending: false });
-
-            if (error) throw error;
+            // getWebProductos mezcla las filas de Supabase con el vínculo
+            // (código de inventario y estado de publicación) guardado en Neon.
+            const data = await getWebProductos();
             setProductos(data || []);
             setError(null);
         } catch (err) {
@@ -179,6 +180,15 @@ const ProductoAdmin = () => {
 
             if (error) throw error;
 
+            // En piezas vinculadas el estado de publicación vive en Neon.
+            if (producto.codigo_produccion) {
+                const qty = Number(producto.stock_quantity) || 0;
+                const estado = nuevoEstado
+                    ? (qty > 0 ? 'publicado' : 'agotado')
+                    : 'borrador';
+                await actualizarEstadoVinculo(producto.id, estado);
+            }
+
             setSuccessMessage(`Producto ${nuevoEstado ? 'activado' : 'desactivado'}`);
             setTimeout(() => setSuccessMessage(''), 3000);
             fetchProductos();
@@ -234,32 +244,48 @@ const ProductoAdmin = () => {
         e.preventDefault();
         setError(null);
 
-        // Validación estricta de foto principal
-        if (!formData.imagen_principal_url || formData.imagen_principal_url.trim() === '') {
-            setError('Debes subir una foto principal para guardar el producto');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+        // La web ya no crea productos libres: toda pieza nace en el ERP.
+        if (!editingProducto) {
+            setError('Las piezas se crean desde Inventario en el ERP y se envían a la web.');
             return;
+        }
+
+        const esVinculado = Boolean(editingProducto.codigo_produccion);
+        const precioParsed = formData.precio !== '' && formData.precio !== null ? parseFloat(formData.precio) : null;
+        const ofertaParsed = formData.price_offer !== '' && formData.price_offer !== null ? parseFloat(formData.price_offer) : null;
+        const estadoSeleccionado = formData.estado_publicacion || 'publicado';
+        const quierePublicar = estadoSeleccionado === 'publicado';
+
+        // En piezas vinculadas el estado lo controla el ERP:
+        // visible (publicado/agotado) exige foto; publicar exige precio.
+        if (esVinculado && estadoSeleccionado !== 'borrador') {
+            if (!formData.imagen_principal_url || formData.imagen_principal_url.trim() === '') {
+                setError('Para mostrar la pieza en la web debes subir una foto principal.');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+            if (quierePublicar && !(Number(precioParsed) > 0) && !(Number(ofertaParsed) > 0)) {
+                setError('Para publicar la pieza debes asignar un precio de venta (u oferta) mayor a 0.');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
         }
 
         setSaving(true);
 
         try {
-            // Extraer material_id y campos de join para evitar errores en postgrest
+            // Extraer campos de join para evitar errores en postgrest
             const { material_id, categorias, producto_material, ...productData } = formData;
 
             // Generar slug automático si está vacío
             let slug = formData.slug?.trim();
             if (!slug) {
-                const timestamp = Date.now();
-                slug = generateSlug(formData.titulo) + '-' + timestamp;
+                slug = generateSlug(formData.titulo) + '-' + Date.now();
             }
 
             const stockQty = formData.stock_quantity !== '' && formData.stock_quantity !== null
                 ? Math.max(0, parseInt(formData.stock_quantity, 10))
                 : 0;
-            // Solo cuando el usuario lo active conscientemente y asigne stock_quantity > 0 se guarda como stock inmediato
-            const isReadyToShip = Boolean(formData.is_ready_to_ship) && stockQty > 0;
-            const precioParsed = formData.precio !== '' && formData.precio !== null ? parseFloat(formData.precio) : null;
 
             const formDataToSend = {
                 ...productData,
@@ -267,9 +293,7 @@ const ProductoAdmin = () => {
                 precio: precioParsed,
                 precio_local: precioParsed,
                 price_offer: formData.price_offer !== '' && formData.price_offer !== null ? parseFloat(formData.price_offer) : null,
-                stock_quantity: isReadyToShip ? stockQty : 0,
                 weight_grams: formData.weight_grams !== '' && formData.weight_grams !== null ? parseFloat(formData.weight_grams) : null,
-                is_ready_to_ship: isReadyToShip,
                 dimensions: formData.dimensions?.trim() || null,
                 material: formData.material?.trim() || null,
                 process_technique: formData.process_technique?.trim() || null,
@@ -279,50 +303,70 @@ const ProductoAdmin = () => {
                 custom_order_terms: formData.custom_order_terms?.trim() || 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).'
             };
 
-            let productId;
+            // El estado de publicación ya no es columna de Supabase:
+            // vive en web_producto_vinculo (Neon). No lo enviamos a PostgREST.
+            delete formDataToSend.estado_publicacion;
+            delete formDataToSend.fecha_publicacion;
 
-            if (editingProducto) {
-                productId = editingProducto.id;
-                const { error: updateError } = await supabase
-                    .from('productos')
-                    .update(formDataToSend)
-                    .eq('id', productId);
-
-                if (updateError) throw updateError;
+            // ERP manda en las piezas vinculadas: nombre, material, categoría y cantidad.
+            if (esVinculado) {
+                delete formDataToSend.titulo;
+                delete formDataToSend.material;
+                delete formDataToSend.categoria_id;
+                delete formDataToSend.stock_quantity;
+                delete formDataToSend.is_ready_to_ship;
+                // La visibilidad se deriva del estado de publicación.
+                formDataToSend.activo = estadoSeleccionado !== 'borrador';
             } else {
-                const { data, error: insertError } = await supabase
-                    .from('productos')
-                    .insert([formDataToSend])
-                    .select();
+                const isReadyToShip = Boolean(formData.is_ready_to_ship) && stockQty > 0;
+                formDataToSend.stock_quantity = isReadyToShip ? stockQty : 0;
+                formDataToSend.is_ready_to_ship = isReadyToShip;
+            }
 
-                if (insertError) throw insertError;
-                productId = data[0].id;
+            const { error: updateError } = await supabase
+                .from('productos')
+                .update(formDataToSend)
+                .eq('id', editingProducto.id);
+
+            if (updateError) throw updateError;
+
+            // Guarda el estado en el vínculo de Neon (solo piezas del ERP).
+            if (esVinculado) {
+                await actualizarEstadoVinculo(editingProducto.id, estadoSeleccionado);
             }
 
             // Manejo de la relación relacional con materiales
-            if (material_id) {
+            if (!esVinculado && material_id) {
                 await supabase
                     .from('producto_material')
                     .delete()
-                    .eq('producto_id', productId);
+                    .eq('producto_id', editingProducto.id);
 
                 const { error: relError } = await supabase
                     .from('producto_material')
                     .insert([{
-                        producto_id: productId,
+                        producto_id: editingProducto.id,
                         material_id: parseInt(material_id)
                     }]);
 
                 if (relError) throw relError;
             }
 
-            setSuccessMessage(editingProducto ? '¡Producto actualizado correctamente!' : '¡Producto guardado exitosamente!');
+            setSuccessMessage(
+                esVinculado
+                    ? (quierePublicar
+                        ? '¡Pieza publicada en la web!'
+                        : estadoSeleccionado === 'agotado'
+                            ? 'Pieza marcada como agotada.'
+                            : '¡Borrador guardado!')
+                    : 'Producto actualizado.'
+            );
             setTimeout(() => setSuccessMessage(''), 4000);
             resetForm();
             window.scrollTo({ top: 0, behavior: 'smooth' });
             fetchProductos();
         } catch (err) {
-            setError(`Error al ${editingProducto ? 'actualizar' : 'crear'} el producto: ${err.message}`);
+            setError(`Error al actualizar el producto: ${err.message}`);
         } finally {
             setSaving(false);
         }
@@ -356,6 +400,7 @@ const ProductoAdmin = () => {
             is_novedoso: producto.is_novedoso ?? false,
             is_ready_to_ship: producto.is_ready_to_ship ?? false,
             stock_quantity: producto.stock_quantity ?? 0,
+            estado_publicacion: producto.estado_publicacion || 'publicado',
             weight_grams: producto.weight_grams !== null && producto.weight_grams !== undefined ? producto.weight_grams : '',
             dimensions: producto.dimensions || '',
             process_technique: producto.process_technique || '',
@@ -379,6 +424,8 @@ const ProductoAdmin = () => {
         try {
             const { error } = await supabase.from('productos').delete().eq('id', id);
             if (error) throw error;
+            // Si era una pieza vinculada, elimina también el vínculo en Neon.
+            await desvincularWeb(id).catch(() => {});
             fetchProductos();
         } catch (err) {
             setError(`Error al eliminar: ${err.message}`);
@@ -498,7 +545,8 @@ const ProductoAdmin = () => {
                 </div>
             )}
 
-            {/* FORMULARIO DE PRODUCTO: MINIMALISTA Y ELEGANTE */}
+            {/* FORMULARIO DE PRODUCTO: SOLO PARA PIEZAS ENVIADAS DESDE EL ERP */}
+            {editingProducto ? (
             <div className="bg-white border border-stone-200/90 rounded-2xl shadow-xs overflow-hidden mb-8">
                 {/* Header de la tarjeta */}
                 <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/40">
@@ -507,7 +555,9 @@ const ProductoAdmin = () => {
                             {editingProducto ? 'Editar producto' : 'Nuevo producto'}
                         </h2>
                         <p className="text-[11px] text-stone-400">
-                            Detalles generales, disponibilidad y ficha técnica artesanal
+                            {editingProducto?.codigo_produccion
+                                ? <>Código ERP: <span className="font-mono font-semibold text-stone-600">{editingProducto.codigo_produccion}</span> · nombre, material y cantidad vienen del inventario.</>
+                                : 'Detalles generales, disponibilidad y ficha técnica artesanal'}
                         </p>
                     </div>
 
@@ -534,7 +584,8 @@ const ProductoAdmin = () => {
                                     name="categoria_id"
                                     value={formData.categoria_id}
                                     onChange={handleInputChange}
-                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors"
+                                    disabled={esVinculado}
+                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors disabled:text-stone-500"
                                     required
                                 >
                                     <option value="">Seleccionar categoría...</option>
@@ -552,7 +603,8 @@ const ProductoAdmin = () => {
                                     name="material_id"
                                     value={formData.material_id}
                                     onChange={handleInputChange}
-                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors"
+                                    disabled={esVinculado}
+                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors disabled:text-stone-500"
                                     required
                                 >
                                     <option value="">Seleccionar material...</option>
@@ -571,8 +623,9 @@ const ProductoAdmin = () => {
                                     name="titulo"
                                     value={formData.titulo}
                                     onChange={handleInputChange}
+                                    disabled={esVinculado}
                                     placeholder="Ej: Dije Nudo de Bruja en Plata"
-                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors"
+                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors disabled:text-stone-500"
                                     required
                                 />
                             </div>
@@ -641,6 +694,7 @@ const ProductoAdmin = () => {
                                         name="is_ready_to_ship"
                                         checked={Boolean(formData.is_ready_to_ship)}
                                         onChange={handleInputChange}
+                                        disabled={esVinculado}
                                         className="sr-only peer"
                                     />
                                     <div className="w-9 h-5 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
@@ -675,10 +729,41 @@ const ProductoAdmin = () => {
                                     min="0"
                                     value={formData.stock_quantity ?? 0}
                                     onChange={handleInputChange}
-                                    className="w-20 text-xs sm:text-sm bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-center text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
+                                    disabled={esVinculado}
+                                    className="w-20 text-xs sm:text-sm bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-center text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400 disabled:bg-stone-100 disabled:text-stone-500"
                                 />
+                                {esVinculado && (
+                                    <span className="text-[10px] text-stone-400 max-w-[80px] leading-tight">
+                                        Lo controla el ERP
+                                    </span>
+                                )}
                             </div>
                         </div>
+
+                        {/* Estado de publicación web (solo piezas del ERP) */}
+                        {esVinculado && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                                <div>
+                                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                                        Estado en la web
+                                    </label>
+                                    <select
+                                        name="estado_publicacion"
+                                        value={formData.estado_publicacion || 'borrador'}
+                                        onChange={handleInputChange}
+                                        className="text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
+                                    >
+                                        <option value="borrador">Borrador (oculto)</option>
+                                        <option value="publicado">Publicado</option>
+                                        <option value="agotado">Agotado (visible en catálogo)</option>
+                                    </select>
+                                </div>
+                                <p className="text-[10px] text-stone-400 max-w-xs leading-tight">
+                                    Publicar requiere foto principal y precio mayor a 0.
+                                    “Agotado” sale de Stock Actual pero sigue en el catálogo.
+                                </p>
+                            </div>
+                        )}
 
                         {/* Precios: Local y Oferta */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -717,16 +802,18 @@ const ProductoAdmin = () => {
 
                         {/* Visibilidad y destacados */}
                         <div className="flex items-center gap-6 pt-1">
-                            <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-stone-700">
-                                <input
-                                    type="checkbox"
-                                    name="activo"
-                                    checked={formData.activo}
-                                    onChange={handleInputChange}
-                                    className="rounded border-stone-300 text-stone-900 focus:ring-0 h-3.5 w-3.5"
-                                />
-                                <span>Producto Activo en tienda</span>
-                            </label>
+                            {!esVinculado && (
+                                <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-stone-700">
+                                    <input
+                                        type="checkbox"
+                                        name="activo"
+                                        checked={formData.activo}
+                                        onChange={handleInputChange}
+                                        className="rounded border-stone-300 text-stone-900 focus:ring-0 h-3.5 w-3.5"
+                                    />
+                                    <span>Producto Activo en tienda</span>
+                                </label>
+                            )}
 
                             <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-stone-700">
                                 <input
@@ -760,8 +847,9 @@ const ProductoAdmin = () => {
                                     name="material"
                                     value={formData.material || ''}
                                     onChange={handleInputChange}
+                                    disabled={esVinculado}
                                     placeholder="Ej: Plata 950 y Cobre"
-                                    className="w-full text-xs bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                                    className="w-full text-xs bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 disabled:text-stone-500"
                                 />
                             </div>
 
@@ -1002,8 +1090,16 @@ const ProductoAdmin = () => {
                     </div>
                 </form>
             </div>
-
-            {/* BARRA DE FILTROS Y BÚSQUEDA */}
+            ) : (
+                <div className="bg-white border border-stone-200/90 rounded-2xl p-5 mb-8">
+                    <h2 className="text-sm font-medium text-stone-800">Las piezas nacen en el ERP</h2>
+                    <p className="text-xs text-stone-500 mt-1 leading-relaxed">
+                        Para publicar una pieza, regístrala primero en Inventario (con su código y cantidad),
+                        márcala como “Solo Web” o “Web + WhatsApp” y usa <strong>Enviar a la web</strong>.
+                        Aquí solo completas foto, precio y publicación de los borradores recibidos.
+                    </p>
+                </div>
+            )}
             <div className="bg-stone-900 text-stone-200 p-3.5 rounded-xl shadow-xs mb-4">
                 <div className="flex flex-col lg:flex-row gap-2.5 items-center justify-between">
                     <div className="relative w-full lg:w-72">

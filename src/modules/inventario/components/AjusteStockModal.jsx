@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FaTimes, FaSave, FaPlus, FaMinus } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
+import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
 
 export default function AjusteStockModal({ producto, onClose, onDone }) {
     const [tipo, setTipo] = useState('entrada');
@@ -24,6 +25,8 @@ export default function AjusteStockModal({ producto, onClose, onDone }) {
         setSaving(true);
         try {
             await productosExternosDB.ajustarStock(producto.id, delta, motivo.trim());
+            // Actualiza la cantidad publicada; nunca bloquea el ajuste.
+            sincronizarProductoPorId(producto.id).catch(() => {});
             toast.success('Stock ajustado.');
             onDone();
             onClose();

@@ -54,6 +54,7 @@ import Catalogo from './modules/inventario/pages/Catalogo';
 import Compras from './modules/inventario/pages/Compras';
 import Inventario from './modules/inventario/pages/Inventario';
 import StockInicial from './modules/inventario/pages/StockInicial';
+import RevisionWeb from './modules/inventario/pages/RevisionWeb';
 import ProductoForm from './modules/inventario/pages/ProductoForm';
 import ProductoEdit from './modules/inventario/pages/ProductoEdit';
 import NuevaVenta from './modules/ventas/pages/NuevaVenta';
@@ -153,6 +154,7 @@ const MainContent = () => {
                 <Route path="/compras/reporte" element={<PrivateRoute><ReporteCompras /></PrivateRoute>} />
                 <Route path="/inventario" element={<PrivateRoute><Inventario /></PrivateRoute>} />
                 <Route path="/stock-inicial" element={<PrivateRoute><StockInicial /></PrivateRoute>} />
+                <Route path="/revision-web" element={<PrivateRoute><RevisionWeb /></PrivateRoute>} />
                 <Route path="/inventario/nuevo" element={<PrivateRoute><ProductoForm /></PrivateRoute>} />
                 <Route path="/producto-form" element={<PrivateRoute><ProductoForm /></PrivateRoute>} />
                 <Route path="/inventario/editar/:id" element={<PrivateRoute><ProductoEdit /></PrivateRoute>} />

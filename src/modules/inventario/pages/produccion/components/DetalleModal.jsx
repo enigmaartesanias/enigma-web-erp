@@ -49,12 +49,19 @@ const DetalleModal = ({
 
                     {selectedItem.imagen_url && (
                         <div className="rounded-xl overflow-hidden border border-gray-100 bg-gray-50">
-                            <img
-                                src={selectedItem.imagen_url}
-                                alt={selectedItem.nombre_producto || 'Producto'}
-                                className="w-full h-40 object-contain"
-                                loading="lazy"
-                            />
+                            {String(selectedItem.imagen_url).includes('firebasestorage') ? (
+                                <div className="w-full h-28 flex flex-col items-center justify-center text-[10px] text-gray-400 uppercase tracking-wider gap-1">
+                                    <span className="text-xl opacity-40">🖼️</span>
+                                    Foto antigua no disponible
+                                </div>
+                            ) : (
+                                <img
+                                    src={selectedItem.imagen_url}
+                                    alt={selectedItem.nombre_producto || 'Producto'}
+                                    className="w-full h-40 object-contain"
+                                    loading="lazy"
+                                />
+                            )}
                         </div>
                     )}
 

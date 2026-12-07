@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import ProductImage from '../components/ProductImage';
+import { filtrarVisibles } from '../utils/webPublic';
 
 import MaterialSubNavigation from '../components/MaterialSubNavigation';
 
@@ -200,7 +201,7 @@ const ProductGridPage = () => {
                     productsData = data || [];
                 }
 
-                setProducts(productsData);
+                setProducts(filtrarVisibles(productsData));
             } catch (err) {
                 console.error("Error al cargar productos:", err);
                 // Establece el error para mostrar un mensaje claro al usuario

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
+import { CANALES, CANAL_DEFAULT } from '../../../utils/canalesVenta';
+import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaTimes, FaBoxOpen, FaSpinner, FaSyncAlt, FaCheck } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -26,6 +28,7 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
     const [cantidad, setCantidad] = useState(item?.cantidad || 1);
     const [precio, setPrecio] = useState(precioSugerido);
     const [costo, setCosto] = useState(costoProduccion || '');
+    const [canal, setCanal] = useState(CANAL_DEFAULT);
     const [notas, setNotas] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -80,8 +83,8 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
         const qty = parseInt(cantidad, 10) || 0;
         if (qty <= 0) return toast.error('La cantidad debe ser mayor a 0.');
 
-        const precioFinal = esExistente ? Number(existente.precio) : parseFloat(precio);
-        if (!(precioFinal > 0)) return toast.error('El precio de venta es obligatorio.');
+        const precioFinal = esExistente ? Number(existente.precio) : (parseFloat(precio) || 0);
+        if (precioFinal < 0) return toast.error('El precio no puede ser negativo.');
 
         setLoading(true);
         try {
@@ -99,12 +102,15 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                 produccionId: item.id_produccion,
                 referenciaTipo: 'PRODUCCION',
                 referenciaId: String(item.id_produccion),
+                canalVenta: canal,
                 notas: notas.trim() || null,
             });
 
             if (result) {
                 await produccionDB.markAsTransferred(item.id_produccion, result.id);
                 await produccionDB.marcarIngresadoInventario(item.id_produccion);
+                // Si el código ya existía en la web, actualiza su cantidad.
+                sincronizarStockSeguro(codigo).catch(() => {});
             }
 
             toast.success(`${codigo} · +${qty} al stock`);
@@ -238,7 +244,7 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                         </div>
                         <div>
                             <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                                Precio venta {!esExistente && <span className="text-red-400">*</span>}
+                                Precio venta {!esExistente && <span className="text-gray-400 font-normal">(opcional)</span>}
                             </label>
                             <div className="relative">
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
@@ -255,6 +261,21 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                                 />
                             </div>
                         </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                            Canal de venta
+                        </label>
+                        <select
+                            value={canal}
+                            onChange={(e) => setCanal(e.target.value)}
+                            className={`${inputBase} border-gray-300`}
+                        >
+                            {CANALES.map((c) => (
+                                <option key={c.value} value={c.value}>{c.label}</option>
+                            ))}
+                        </select>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">

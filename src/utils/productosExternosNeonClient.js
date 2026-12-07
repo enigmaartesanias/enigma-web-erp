@@ -56,12 +56,13 @@ function ingresoQuery(query, data) {
       INSERT INTO productos_externos (
         codigo_usuario, nombre, categoria, material, costo, precio,
         stock_actual, origen, imagen_url, produccion_id, tipo_inventario,
-        lote, fecha_registro, estado_activo, activo, descripcion
+        lote, fecha_registro, estado_activo, activo, descripcion, canal_venta
       ) VALUES (
         ${data.codigo}, ${data.nombre || data.codigo}, ${data.categoria || 'Otros'},
         ${data.material || ''}, ${costo}, ${precio || 0}, ${cantidad},
         ${data.origen || 'PRODUCCION'}, NULL, ${data.produccionId || null}, 'Único',
-        ${data.lote || null}, ${fecha}, TRUE, TRUE, ${data.descripcion || ''}
+        ${data.lote || null}, ${fecha}, TRUE, TRUE, ${data.descripcion || ''},
+        ${data.canal_venta || data.canalVenta || 'solo_whatsapp'}
       )
       ON CONFLICT (codigo_usuario) DO UPDATE SET
         stock_actual = productos_externos.stock_actual + EXCLUDED.stock_actual,
@@ -131,6 +132,16 @@ export const productosExternosDB = {
   async getById(id) {
     const [producto] = await sql`
       SELECT * FROM productos_externos WHERE id = ${id} LIMIT 1
+    `;
+    return mapProducto(producto);
+  },
+
+  async getByCodigo(codigo) {
+    if (!codigo) return null;
+    const [producto] = await sql`
+      SELECT * FROM productos_externos
+      WHERE UPPER(codigo_usuario) = UPPER(${String(codigo).trim()})
+      LIMIT 1
     `;
     return mapProducto(producto);
   },
@@ -269,6 +280,7 @@ export const productosExternosDB = {
         tipo: data.tipoMovimiento || 'INICIAL',
         origen: data.origen || 'INVENTARIO_INICIAL',
         lote: data.lote,
+        canal_venta: data.canal_venta || data.canalVenta || 'solo_whatsapp',
         referenciaTipo: 'MANUAL',
         notas: data.notas || null,
       });
@@ -278,12 +290,13 @@ export const productosExternosDB = {
       INSERT INTO productos_externos (
         codigo_usuario, nombre, categoria, material, costo, precio,
         stock_actual, origen, imagen_url, tipo_inventario, lote,
-        estado_activo, activo, descripcion
+        estado_activo, activo, descripcion, canal_venta
       ) VALUES (
         ${data.codigo_usuario || data.codigo}, ${data.nombre}, ${data.categoria || 'Otros'},
         ${data.material || ''}, ${Number(data.costo) || 0}, ${Number(data.precio) || 0},
         0, ${data.origen || 'INVENTARIO_INICIAL'}, NULL, 'Único',
-        ${data.lote || null}, TRUE, TRUE, ${data.descripcion || ''}
+        ${data.lote || null}, TRUE, TRUE, ${data.descripcion || ''},
+        ${data.canal_venta || 'solo_whatsapp'}
       )
       RETURNING *
     `;
@@ -303,6 +316,7 @@ export const productosExternosDB = {
       cantidad: parseInt(data.stock_actual ?? data.cantidad, 10) || 0,
       tipo: 'ENTRADA_COMPRA',
       origen: data.origen || 'COMPRA',
+      canal_venta: data.canal_venta || data.canalVenta || 'solo_whatsapp',
       referenciaTipo: 'COMPRA',
       notas: data.descripcion || null,
     });
@@ -414,7 +428,22 @@ export const productosExternosDB = {
         descripcion = ${data.descripcion || ''},
         precio_adicional = ${data.precio_adicional || null},
         lote = ${data.lote || null},
+        canal_venta = ${data.canal_venta || 'solo_whatsapp'},
         imagen_url = NULL
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    return mapProducto(producto);
+  },
+
+  async setCanalVenta(id, canal) {
+    const permitidos = ['solo_whatsapp', 'web', 'ambos'];
+    if (!permitidos.includes(canal)) {
+      throw new Error('Canal de venta inválido.');
+    }
+    const [producto] = await sql`
+      UPDATE productos_externos
+      SET canal_venta = ${canal}
       WHERE id = ${id}
       RETURNING *
     `;

@@ -97,7 +97,7 @@ export const produccionDB = {
       INSERT INTO produccion_taller (
         pedido_id, tipo_produccion, metal, tipo_producto, nombre_producto,
         cantidad, costo_materiales, mano_de_obra, porcentaje_alquiler,
-        costo_herramientas, otros_gastos, estado_produccion, observaciones, imagen_url,
+        costo_herramientas, otros_gastos, estado_produccion, observaciones,
         fecha_produccion, fecha_inicio_produccion
       ) VALUES (
         ${pedidoId},
@@ -113,7 +113,6 @@ export const produccionDB = {
         ${data.otros_gastos || 0},
         'en_proceso',
         ${data.observaciones || 'Producción creada desde pedido'},
-        ${data.imagen_url || ''},
         ${getLocalDate()},
         ${getLocalDate()}
       )
@@ -127,9 +126,8 @@ export const produccionDB = {
       pedido_id, tipo_produccion, metal, tipo_producto,
       nombre_producto, cantidad, costo_materiales,
       mano_de_obra, costo_herramientas, otros_gastos,
-      estado_produccion, observaciones, imagen_url, codigo_producto
+      estado_produccion, observaciones, codigo_producto
     } = data;
-
     const localToday = getLocalDate();
     let fechaInicio = null;
     let fechaFin = null;
@@ -146,7 +144,7 @@ export const produccionDB = {
         pedido_id, tipo_produccion, metal, tipo_producto,
         nombre_producto, cantidad, costo_materiales,
         mano_de_obra, costo_herramientas, otros_gastos, costo_insumos_extra,
-        estado_produccion, observaciones, imagen_url, codigo_producto,
+        estado_produccion, observaciones, codigo_producto,
         fecha_inicio_produccion, fecha_fin_produccion,
         fecha_produccion, complejidad, precio_sugerido,
         peso_material_gramos, horas_trabajo_real, es_bisuteria,
@@ -155,7 +153,7 @@ export const produccionDB = {
         ${pedido_id || null}, ${tipo_produccion}, ${metal}, ${tipo_producto},
         ${nombre_producto}, ${cantidad}, ${costo_materiales || 0},
         ${mano_de_obra || 0}, ${costo_herramientas || 0}, ${otros_gastos || 0}, ${data.costo_insumos_extra || 0},
-        ${estado_produccion}, ${observaciones}, ${imagen_url}, ${codigo_producto},
+        ${estado_produccion}, ${observaciones}, ${codigo_producto},
         ${fechaInicio}, ${fechaFin}, ${data.fecha_produccion || localToday},
         ${data.complejidad || 'Media'}, ${data.precio_sugerido || 0},
         ${data.peso_material_gramos || 0}, ${data.horas_trabajo_real || 0},
@@ -182,7 +180,6 @@ export const produccionDB = {
         costo_insumos_extra = COALESCE(${produccionData.costo_insumos_extra ?? null}, costo_insumos_extra),
         estado_produccion = ${produccionData.estado_produccion},
         observaciones = ${produccionData.observaciones || ''},
-        imagen_url = ${produccionData.imagen_url || ''},
         codigo_producto = COALESCE(${produccionData.codigo_producto}, codigo_producto),
         tiene_codigo_qr = COALESCE(${produccionData.tiene_codigo_qr}, tiene_codigo_qr),
         fecha_produccion = ${produccionData.fecha_produccion || null},
@@ -211,8 +208,7 @@ export const produccionDB = {
         costo_herramientas = ${data.costo_herramientas || 0},
         precio_sugerido = ${data.precio_sugerido || 0},
         merma_porcentaje = ${data.merma_porcentaje || 0},
-        costo_merma = ${data.costo_merma || 0},
-        imagen_url = COALESCE(${data.imagen_url || null}, imagen_url)
+        costo_merma = ${data.costo_merma || 0}
       WHERE id_produccion = ${id}
       RETURNING *
     `;

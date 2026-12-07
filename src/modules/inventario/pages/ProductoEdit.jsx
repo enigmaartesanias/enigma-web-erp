@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
+import { CANALES, CANAL_DEFAULT } from '../../../utils/canalesVenta';
+import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaSave, FaTimes, FaQrcode } from 'react-icons/fa';
 
@@ -26,6 +28,7 @@ const ProductoEdit = () => {
         precio_adicional: '',
         lote: '',
         origen: 'COMPRA',
+        canal_venta: CANAL_DEFAULT,
         produccion_id: null
     });
 
@@ -71,6 +74,7 @@ const ProductoEdit = () => {
                     precio_adicional: productData.precio_adicional || '',
                     lote: productData.lote || '',
                     origen: productData.origen || 'COMPRA',
+                    canal_venta: productData.canal_venta || CANAL_DEFAULT,
                     produccion_id: productData.produccion_id || null
                 });
             } else {
@@ -127,8 +131,14 @@ const ProductoEdit = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        if (!formData.nombre || !formData.costo || !formData.precio || !formData.codigo_usuario) {
-            alert('Por favor complete los campos obligatorios (*)');
+        const costo = parseFloat(formData.costo);
+        const precio = parseFloat(formData.precio);
+        if (!formData.nombre || !formData.codigo_usuario) {
+            alert('Por favor complete nombre y código.');
+            return;
+        }
+        if (!Number.isFinite(costo) || costo < 0 || !Number.isFinite(precio) || precio < 0) {
+            alert('Costo y precio deben ser números iguales o mayores a 0.');
             return;
         }
 
@@ -146,6 +156,8 @@ const ProductoEdit = () => {
             };
 
             await productosExternosDB.update(id, productData);
+            // Refleja la cantidad en la web si la pieza está publicada.
+            sincronizarProductoPorId(id).catch(() => {});
 
             alert('Producto actualizado correctamente');
             navigate('/inventario');
@@ -384,6 +396,21 @@ const ProductoEdit = () => {
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:ring-blue-500 outline-none"
                         />
                     </div>
+
+                    <div className="mt-4 pt-4 border-t border-gray-50">
+                        <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Canal de venta</label>
+                        <select
+                            name="canal_venta"
+                            value={formData.canal_venta}
+                            onChange={handleChange}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-1 focus:ring-blue-500 outline-none"
+                        >
+                            {CANALES.map((c) => (
+                                <option key={c.value} value={c.value}>{c.label}</option>
+                            ))}
+                        </select>
+                        <p className="text-[9px] text-gray-400 mt-1">“Solo WhatsApp” no se publica en la web.</p>
+                    </div>
                 </div>
 
                 <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
@@ -416,7 +443,7 @@ const ProductoEdit = () => {
                     </button>
                     {isFromProduction && (
                         <p className="text-[10px] text-gray-400 text-center mt-3 uppercase tracking-tighter">
-                            * Los cambios de imagen se reflejarán también en el reporte de producción
+                            * El nombre y material de una pieza de producción se editan en el módulo de Producción.
                         </p>
                     )}
                 </div>

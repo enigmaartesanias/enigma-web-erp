@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { esStockInmediato } from '../utils/webPublic';
 
 /**
 - StockGrid: Piezas en taller con entrega inmediata — minimalista / joyería de autor
@@ -113,10 +114,10 @@ const StockGrid = () => {
                     .eq('is_ready_to_ship', true)
                     .gt('stock_quantity', 0)
                     .order('id', { ascending: false })
-                    .limit(4);
+                    .limit(8);
 
                 if (error) throw error;
-                setProductos((data || []).slice(0, 4));
+                setProductos((data || []).filter(esStockInmediato).slice(0, 4));
             } catch (err) {
                 console.error('Error al cargar productos en stock inmediato:', err.message);
                 setProductos([]);

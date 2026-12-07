@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Share2, Check } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { esVisibleEnWeb } from '../utils/webPublic';
 
 import ImageModal from './ImageModal';
 
@@ -129,6 +130,9 @@ const ProductoDetalle = () => {
 
             if (error) {
                 console.error(error);
+                setError('No se pudo cargar el producto.');
+            } else if (!esVisibleEnWeb(data)) {
+                // Borradores del ERP no deben ser accesibles por URL directa.
                 setError('No se pudo cargar el producto.');
             } else {
                 setProducto(data);

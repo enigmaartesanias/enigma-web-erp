@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { materialesDB } from '../../../utils/materialesNeonClient';
+import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { getLocalDate } from '../../../utils/dateUtils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FaArrowLeft, FaTrash } from 'react-icons/fa';
@@ -94,7 +95,6 @@ const Produccion = () => {
         costo_insumos_extra: '',
         estado_produccion: 'en_proceso',
         observaciones: '',
-        imagen_url: '',
         codigo_producto: '',
         fecha_produccion: getLocalDate(),
         complejidad: 'Normal',
@@ -276,7 +276,6 @@ const Produccion = () => {
             costo_insumos_extra: item.costo_insumos_extra || 0,
             estado_produccion: item.estado_produccion || 'en_proceso',
             observaciones: (item.observaciones || '').toUpperCase(),
-            imagen_url: item.imagen_url || '',
             codigo_producto: item.codigo_producto || '',
             fecha_produccion: item.fecha_produccion || getLocalDate(),
             complejidad: item.complejidad || 'Media',
@@ -439,7 +438,53 @@ const Produccion = () => {
 
             if (itemToFinish.tipo_produccion === 'STOCK') {
                 await produccionDB.marcarPendienteInventario(itemToFinish.id_produccion);
-                toast.success('✅ Producción terminada. Material descontado del stock.');
+
+                // Fase 2: la producción de STOCK entra al inventario automáticamente.
+                // El precio nace en 0 y se fija luego en Inventario; la web es un paso aparte.
+                try {
+                    const categoria = itemToFinish.tipo_producto || 'Otros';
+                    const material = itemToFinish.metal || '';
+                    const cantidad = parseInt(itemToFinish.cantidad, 10) || 1;
+
+                    // Un modelo = un código. Si ya existe una pieza con el mismo
+                    // nombre/categoría/material, sumamos cantidad a ese código.
+                    const normalizaNombre = (v) => String(v || '').trim().toUpperCase();
+                    const existentes = await productosExternosDB.buscarPorCategoriaMaterial(categoria, material, 50);
+                    const mismoModelo = existentes.find(
+                        (p) => normalizaNombre(p.nombre) === normalizaNombre(itemToFinish.nombre_producto)
+                    );
+                    const codigo = mismoModelo?.codigo_usuario
+                        || (await productosExternosDB.getNextCodigo(categoria, material)).codigo;
+
+                    const creado = await productosExternosDB.enviarAStock({
+                        codigo,
+                        cantidad,
+                        precio: 0,
+                        costo: parseFloat(itemToFinish.costo_total_unitario) || 0,
+                        nombre: itemToFinish.nombre_producto || `${categoria} de ${material}`,
+                        categoria,
+                        material,
+                        lote: itemToFinish.codigo_correlativo || `PR-${String(itemToFinish.id_produccion).padStart(4, '0')}`,
+                        produccionId: itemToFinish.id_produccion,
+                        canalVenta: 'solo_whatsapp',
+                        notas: 'Ingreso automático al terminar producción',
+                    });
+
+                    if (creado) {
+                        await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
+                        await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
+                        toast.success(
+                            `✅ Terminado e ingresado al stock (${codigo} · +${cantidad}). Fija el precio en Inventario.`,
+                            { duration: 5500 }
+                        );
+                    }
+                } catch (stockError) {
+                    console.error('No se pudo ingresar automáticamente al stock:', stockError);
+                    toast(
+                        '⚠️ Producción terminada, pero no se pudo ingresar al stock: ' + (stockError.message || 'error'),
+                        { duration: 6000 }
+                    );
+                }
             } else {
                 toast.success('✅ Producción de pedido terminada. Material descontado del stock.');
             }
@@ -494,7 +539,6 @@ const Produccion = () => {
                     costo_insumos_extra: parseFloat(formData.costo_insumos_extra) || 0,
                     estado_produccion: formData.estado_produccion,
                     observaciones: (formData.observaciones || '').toUpperCase(),
-                    imagen_url: formData.imagen_url,
                     codigo_producto: formData.codigo_producto,
                     fecha_produccion: formData.fecha_produccion,
                     complejidad: formData.complejidad,
@@ -563,9 +607,10 @@ const Produccion = () => {
                     costo_herramientas: 0,
                     otros_gastos: 0,
                     costo_insumos_extra: 0,
-                    estado_produccion: formData.estado_produccion,
+                    // Toda producción nueva nace "en proceso". Solo se termina
+                    // desde el modal de costos, que dispara el ingreso a stock.
+                    estado_produccion: 'en_proceso',
                     observaciones: (formData.observaciones || '').toUpperCase(),
-                    imagen_url: formData.imagen_url,
                     codigo_producto: formData.codigo_producto,
                     fecha_produccion: formData.fecha_produccion,
                     complejidad: formData.complejidad,

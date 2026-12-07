@@ -256,6 +256,27 @@
     overflow-wrap: anywhere;
 }
 
+.term-retry {
+    align-self: flex-start;
+    border: 1px solid var(--term-line);
+    background: transparent;
+    color: var(--term-gold);
+    font-family: var(--term-mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.term-retry:hover:not(:disabled) {
+    background: var(--term-surface-2);
+}
+
+.term-retry:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
 .term-loading {
     color: var(--term-dim);
     font-size: 13px;

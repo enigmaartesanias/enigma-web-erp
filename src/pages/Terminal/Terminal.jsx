@@ -9,6 +9,8 @@ const WORKER_URL = (import.meta.env.VITE_TERMINAL_URL || '').replace(/\/+$/, '')
 const DEBUG = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('debug') === '1';
 
+const REQUEST_TIMEOUT_MS = 60000;
+
 function valorCelda(value) {
     if (value === null || value === undefined) return <span className="term-null">∅</span>;
     if (typeof value === 'boolean') return value ? 'sí' : 'no';
@@ -18,12 +20,16 @@ function valorCelda(value) {
 }
 
 function mensajeError(status, data) {
-    if (status === 401) return 'Sesión expirada. Vuelve a iniciar sesión.';
-    if (status === 429) return 'Demasiadas consultas seguidas. Espera un momento.';
     const code = data && data.error && data.error.code;
-    if (code === 'SQL_INVALID') return 'El modelo generó una consulta no permitida. Reformula la pregunta.';
     if (code === 'MODEL_AUTH') return 'La clave del modelo no es válida.';
     if (code === 'CONFIG') return 'El Worker no tiene configuración completa.';
+    if (code === 'SQL_INVALID') return 'El modelo generó una consulta no permitida. Reformula la pregunta.';
+    if (status === 401) return 'Sesión expirada. Vuelve a iniciar sesión.';
+    if (status === 429) return 'Se alcanzó el límite de consultas del modelo gratuito. Intenta más tarde.';
+    if (status === 504) return 'La consulta tardó demasiado. Intenta de nuevo.';
+    if (status === 502 || status === 503) {
+        return 'El servidor no pudo completar la consulta. Intenta de nuevo.';
+    }
     if (data && data.error && data.error.message) return data.error.message;
     return 'No se pudo completar la consulta.';
 }
@@ -64,7 +70,7 @@ const TerminalPage = () => {
         if (el) el.scrollTop = el.scrollHeight;
     }, [messages, loading]);
 
-    const enviar = async (textoForzado) => {
+    const enviar = async (textoForzado, opciones = {}) => {
         const pregunta = (textoForzado !== undefined ? textoForzado : input).trim();
         if (!pregunta || loading) return;
         if (!WORKER_URL) {
@@ -81,18 +87,36 @@ const TerminalPage = () => {
             return;
         }
 
-        const historial = messages
-            .filter((m) => m.role === 'user' || m.role === 'assistant')
-            .slice(-3)
-            .map((m) => ({
-                role: m.role,
-                content: m.role === 'user'
-                    ? m.content
-                    : (m.sql ? `SQL ejecutado: ${m.sql}` : (m.mensaje || '')),
-            }));
+        const { silencioso = false } = opciones;
+
+        let historialFuente = messages.filter(
+            (m) => m.role === 'user' || (m.role === 'assistant' && m.tipo !== 'error')
+        );
+
+        // Al reintentar no repetimos la misma pregunta en el historial.
+        if (silencioso) {
+            for (let i = historialFuente.length - 1; i >= 0; i -= 1) {
+                if (historialFuente[i].role === 'user' && historialFuente[i].content === pregunta) {
+                    historialFuente = [
+                        ...historialFuente.slice(0, i),
+                        ...historialFuente.slice(i + 1),
+                    ];
+                    break;
+                }
+            }
+        }
+
+        const historial = historialFuente.slice(-3).map((m) => ({
+            role: m.role,
+            content: m.role === 'user'
+                ? m.content
+                : (m.sql ? `SQL ejecutado: ${m.sql}` : (m.mensaje || '')),
+        }));
 
         setInput('');
-        setMessages((prev) => [...prev, { role: 'user', content: pregunta }]);
+        if (!silencioso) {
+            setMessages((prev) => [...prev, { role: 'user', content: pregunta }]);
+        }
         setLoading(true);
 
         try {
@@ -100,14 +124,41 @@ const TerminalPage = () => {
             const token = session && session.access_token;
             if (!token) throw Object.assign(new Error('SIN_SESION'), { status: 401 });
 
-            const res = await fetch(`${WORKER_URL}/ask`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({ question: pregunta, history: historial }),
-            });
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                throw Object.assign(
+                    new Error('Sin conexión a internet. Revisa tu red e intenta de nuevo.'),
+                    { tipoRed: 'offline' }
+                );
+            }
+
+            const controller = new AbortController();
+            const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+            let res;
+
+            try {
+                res = await fetch(`${WORKER_URL}/ask`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({ question: pregunta, history: historial }),
+                    signal: controller.signal,
+                });
+            } catch (netErr) {
+                if (netErr && netErr.name === 'AbortError') {
+                    throw Object.assign(
+                        new Error('La consulta tardó demasiado. Intenta de nuevo.'),
+                        { tipoRed: 'timeout' }
+                    );
+                }
+                throw Object.assign(
+                    new Error('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'),
+                    { tipoRed: 'red' }
+                );
+            } finally {
+                window.clearTimeout(timeoutId);
+            }
 
             let data = null;
             try {
@@ -119,6 +170,8 @@ const TerminalPage = () => {
             if (!res.ok || !data || data.ok !== true) {
                 const err = new Error(mensajeError(res.status, data));
                 err.status = res.status;
+                // Respuesta incompleta (por ejemplo, corte de red al final).
+                err.reintentable = !data;
                 throw err;
             }
 
@@ -153,9 +206,26 @@ const TerminalPage = () => {
             const texto = err && err.message === 'SIN_SESION'
                 ? 'Sesión expirada. Vuelve a iniciar sesión.'
                 : (err && err.message) || 'No se pudo completar la consulta.';
+            const puedeReintentar = Boolean(
+                err && (
+                    err.tipoRed ||
+                    err.reintentable ||
+                    status === 429 ||
+                    status === 502 ||
+                    status === 503 ||
+                    status === 504
+                )
+            );
+
             setMessages((prev) => [
                 ...prev,
-                { role: 'assistant', tipo: 'error', mensaje: texto, status },
+                {
+                    role: 'assistant',
+                    tipo: 'error',
+                    mensaje: texto,
+                    status,
+                    retry: puedeReintentar ? pregunta : undefined,
+                },
             ]);
         } finally {
             setLoading(false);
@@ -164,6 +234,12 @@ const TerminalPage = () => {
                 if (el) el.scrollTop = el.scrollHeight;
             }, 30);
         }
+    };
+
+    const reintentar = (indice, mensaje) => {
+        if (loading || !mensaje || !mensaje.retry) return;
+        setMessages((prev) => prev.filter((_, i) => i !== indice));
+        enviar(mensaje.retry, { silencioso: true });
     };
 
     const onSubmit = (e) => {
@@ -228,6 +304,16 @@ const TerminalPage = () => {
                         return (
                             <div className="term-a" key={`a-${i}`}>
                                 <div className="term-error">{m.mensaje}</div>
+                                {m.retry && (
+                                    <button
+                                        type="button"
+                                        className="term-retry"
+                                        onClick={() => reintentar(i, m)}
+                                        disabled={loading}
+                                    >
+                                        Reintentar
+                                    </button>
+                                )}
                             </div>
                         );
                     }

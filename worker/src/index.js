@@ -8,8 +8,14 @@ const MAX_QUESTION_CHARS = 500;
 const MAX_HISTORY_MESSAGES = 6;
 const MAX_HISTORY_CHARS = 800;
 const MAX_BODY_BYTES = 20000;
+const AUTH_TIMEOUT_MS = 8000;
 const MODEL_TIMEOUT_MS = 30000;
-const SQL_TIMEOUT_MS = 15000;
+const SQL_TIMEOUT_MS = 10000;
+const REQUEST_DEADLINE_MS = 45000;
+const MIN_MODEL_MS = 5000;
+const MIN_SQL_MS = 2000;
+const MODEL_ATTEMPTS = 2;
+const MODEL_RETRY_DELAY_MS = 1000;
 
 const DEFAULT_ORIGINS = [
   "https://artesaniasenigma.com",
@@ -78,7 +84,7 @@ async function verifySupabaseToken(token, env) {
   }
   const base = String(env.SUPABASE_URL).replace(/\/+$/, "");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
   try {
     const res = await fetch(`${base}/auth/v1/user`, {
       headers: {
@@ -129,9 +135,6 @@ function normalizeAvisos(value) {
     .map((v) => v.trim().slice(0, 200));
 }
 
-const MODEL_ATTEMPTS = 2;
-const MODEL_RETRY_DELAY_MS = 2000;
-
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -142,9 +145,9 @@ function modelList(env) {
   return list.length ? list : [DEFAULT_MODEL];
 }
 
-async function requestModel(env, model, messages, maxTokens) {
+async function requestModel(env, model, messages, maxTokens, timeoutMs = MODEL_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), Math.max(1000, timeoutMs));
   try {
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
@@ -168,7 +171,9 @@ async function requestModel(env, model, messages, maxTokens) {
       const detail = await res.text().catch(() => "");
       const err = new Error(`OpenRouter ${res.status}: ${detail.slice(0, 300)}`);
       err.status = res.status;
-      err.code = res.status === 401 || res.status === 403 ? "MODEL_AUTH" : "MODEL";
+      err.code = res.status === 429
+        ? "RATE_LIMIT"
+        : (res.status === 401 || res.status === 403 ? "MODEL_AUTH" : "MODEL");
       throw err;
     }
 
@@ -185,17 +190,18 @@ async function requestModel(env, model, messages, maxTokens) {
 
 function isRetryable(err) {
   return Boolean(
-    err && (err.status === 429 || err.status >= 500 || err.name === "AbortError")
+    err && (err.retryable || err.status === 429 || err.status >= 500)
   );
 }
 
-async function callModel(env, question, history) {
+async function callModel(env, question, history, deadline) {
   if (!env.OPENROUTER_API_KEY) {
     const err = new Error("Falta OPENROUTER_API_KEY");
     err.code = "CONFIG";
     throw err;
   }
 
+  const limite = deadline || Date.now() + REQUEST_DEADLINE_MS;
   const messages = [
     { role: "system", content: SCHEMA_PROMPT },
     ...history,
@@ -206,20 +212,66 @@ async function callModel(env, question, history) {
 
   for (const model of modelList(env)) {
     for (let attempt = 1; attempt <= MODEL_ATTEMPTS; attempt++) {
+      const restante = limite - Date.now();
+      if (restante < MIN_MODEL_MS + MIN_SQL_MS) {
+        const err = new Error("La consulta tardó demasiado. Intenta de nuevo.");
+        err.code = "TIMEOUT";
+        throw err;
+      }
+
       try {
-        let result = await requestModel(env, model, messages, 1500);
+        let result = await requestModel(
+          env,
+          model,
+          messages,
+          1500,
+          Math.min(MODEL_TIMEOUT_MS, restante - MIN_SQL_MS)
+        );
+
         if (result.finish === "length") {
-          result = await requestModel(env, model, messages, 4000);
+          const restante2 = limite - Date.now();
+          if (restante2 < MIN_MODEL_MS + MIN_SQL_MS) {
+            const err = new Error("La consulta tardó demasiado. Intenta de nuevo.");
+            err.code = "TIMEOUT";
+            throw err;
+          }
+          result = await requestModel(
+            env,
+            model,
+            messages,
+            4000,
+            Math.min(MODEL_TIMEOUT_MS, restante2 - MIN_SQL_MS)
+          );
         }
+
         if (result.finish === "length") {
           const err = new Error("El modelo truncó la respuesta");
           err.code = "MODEL";
           throw err;
         }
-        return { parsed: extractJson(result.content), model };
+
+        try {
+          return { parsed: extractJson(result.content), model };
+        } catch (parseErr) {
+          parseErr.retryable = true;
+          throw parseErr;
+        }
       } catch (err) {
         lastError = err;
-        if (attempt < MODEL_ATTEMPTS && isRetryable(err)) {
+
+        // Un timeout del modelo no se reintenta: solo alargaría la espera.
+        if (err && err.name === "AbortError") {
+          const timeoutErr = new Error("La consulta tardó demasiado. Intenta de nuevo.");
+          timeoutErr.code = "TIMEOUT";
+          throw timeoutErr;
+        }
+
+        const restante3 = limite - Date.now();
+        if (
+          attempt < MODEL_ATTEMPTS &&
+          isRetryable(err) &&
+          restante3 > MIN_MODEL_MS + MIN_SQL_MS + MODEL_RETRY_DELAY_MS
+        ) {
           await sleep(MODEL_RETRY_DELAY_MS);
           continue;
         }
@@ -231,22 +283,32 @@ async function callModel(env, question, history) {
   throw lastError || new Error("Ningún modelo respondió");
 }
 
-async function executeSql(env, query) {
+async function executeSql(env, query, deadline) {
   if (!env.DATABASE_URL) {
     const err = new Error("Falta DATABASE_URL");
     err.code = "CONFIG";
     throw err;
   }
 
+  const restante = deadline ? deadline - Date.now() : SQL_TIMEOUT_MS;
+  if (restante < 1000) {
+    const err = new Error("La consulta tardó demasiado. Intenta de nuevo.");
+    err.code = "TIMEOUT";
+    throw err;
+  }
+
   const sql = neon(env.DATABASE_URL);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SQL_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => controller.abort(),
+    Math.max(1000, Math.min(SQL_TIMEOUT_MS, restante))
+  );
   try {
     const rows = await Promise.race([
       sql.query(query),
       new Promise((_, reject) => {
         controller.signal.addEventListener("abort", () => {
-          const err = new Error("Tiempo máximo de consulta excedido");
+          const err = new Error("La consulta a la base de datos tardó demasiado. Intenta de nuevo.");
           err.code = "TIMEOUT";
           reject(err);
         });
@@ -258,11 +320,15 @@ async function executeSql(env, query) {
   }
 }
 
-export async function answerQuestion(env, question, history) {
-  const { parsed, model } = await callModel(env, question, history);
+export async function answerQuestion(env, question, history, deadline) {
+  const limite = deadline || Date.now() + REQUEST_DEADLINE_MS;
+  const modeloInicio = Date.now();
+  const { parsed, model } = await callModel(env, question, history, limite);
+  const modeloMs = Date.now() - modeloInicio;
   const avisos = normalizeAvisos(parsed && parsed.avisos);
 
   if (parsed && parsed.tipo === "falta") {
+    console.log(JSON.stringify({ event: "timing", tipo: "falta", modeloMs, model }));
     const mensaje = typeof parsed.mensaje === "string" && parsed.mensaje.trim()
       ? parsed.mensaje.trim()
       : "[FALTA DATO]: la pregunta no se puede responder con los datos disponibles";
@@ -276,8 +342,19 @@ export async function answerQuestion(env, question, history) {
   }
 
   const finalSql = validateSql(parsed.sql);
-  const rows = await executeSql(env, finalSql);
+  const sqlInicio = Date.now();
+  const rows = await executeSql(env, finalSql, limite);
+  const sqlMs = Date.now() - sqlInicio;
   const columns = rows.length ? Object.keys(rows[0]) : [];
+
+  console.log(JSON.stringify({
+    event: "timing",
+    tipo: "sql",
+    modeloMs,
+    sqlMs,
+    rowCount: rows.length,
+    model,
+  }));
 
   return {
     tipo: "sql",
@@ -294,6 +371,7 @@ export async function answerQuestion(env, question, history) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
+    const inicio = Date.now();
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin, env) });
@@ -321,7 +399,9 @@ export default {
       return fail("AUTH", "Falta el token de Supabase", 401, origin, env);
     }
 
+    const authInicio = Date.now();
     const auth = await verifySupabaseToken(token, env);
+    const authMs = Date.now() - authInicio;
     if (!auth.ok) {
       return fail(auth.code, auth.message, auth.code === "CONFIG" ? 500 : 401, origin, env);
     }
@@ -349,7 +429,14 @@ export default {
     const history = sanitizeHistory(body.history);
 
     try {
-      const result = await answerQuestion(env, question, history);
+      const deadline = Date.now() + REQUEST_DEADLINE_MS;
+      const result = await answerQuestion(env, question, history, deadline);
+      console.log(JSON.stringify({
+        event: "request",
+        ok: true,
+        authMs,
+        totalMs: Date.now() - inicio,
+      }));
       return jsonResponse(
         { ok: true, ...result, usuario: auth.user.email || null },
         200,
@@ -357,11 +444,24 @@ export default {
         env
       );
     } catch (err) {
+      const code = err instanceof ValidationError ? "SQL_INVALID" : (err.code || "INTERNAL");
+      console.log(JSON.stringify({
+        event: "request",
+        ok: false,
+        authMs,
+        totalMs: Date.now() - inicio,
+        code,
+      }));
       if (err instanceof ValidationError) {
         return fail("SQL_INVALID", err.message, 422, origin, env);
       }
-      const code = err.code || "INTERNAL";
-      const status = code === "CONFIG" ? 500 : code === "TIMEOUT" ? 504 : 502;
+      const status = code === "CONFIG"
+        ? 500
+        : code === "TIMEOUT"
+          ? 504
+          : code === "RATE_LIMIT"
+            ? 429
+            : 502;
       return fail(code, err.message || "Error interno", status, origin, env);
     }
   },

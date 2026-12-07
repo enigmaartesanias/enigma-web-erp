@@ -83,14 +83,18 @@ pedidos 1:N pagos (id_pedido)
 NO existe FK pedidos -> clientes. El nombre se busca en pedidos.nombre_cliente.
 
 REGLAS DE NEGOCIO
-- "vendido", "pagado", "venta" = COALESCE(monto_saldo,0) <= 0.
+- "vendido", "pagado", "venta", "cerrado" = pedidos.cancelado = true (equivale a COALESCE(monto_saldo,0) <= 0).
+- Un pedido con cancelado = false NO es venta: no lo incluyas en totales de venta ni de productos.
 - "por cobrar", "debe", "deuda" = monto_saldo > 0 y SUM(monto_saldo).
 - "pendiente" sin aclarar (pago o entrega) = tipo "falta".
 - "entregado" real = estado_pedido = 'entregado'. NUNCA uses la columna entregado.
-- "cancelado" NO existe como estado: la columna cancelado significa pagado. Si preguntan por cancelaciones, responde "falta".
+- La columna cancelado significa pagado/cerrado, NO anulación. Si preguntan por anulaciones o devoluciones, responde "falta".
 - Dinero pagado = pedidos.monto_a_cuenta. No uses SUM(pagos.monto) como total pagado: 9 pedidos antiguos tienen adelanto sin filas en pagos.
 - Usa pagos solo si piden "detalle de pagos" o "cómo pagó", siempre con id_pedido IS NOT NULL.
-- Piezas = SUM(detalles_pedido.cantidad). Dinero = pedidos.precio_total.
+- Piezas = SUM(detalles_pedido.cantidad).
+- Valor de productos (por defecto) = SUM(detalles_pedido.cantidad * detalles_pedido.precio_unitario). A nivel de pedido equivale a pedidos.precio_total_sin_igv.
+- pedidos.precio_total INCLUYE el envío cobrado. El envío NO es producto: exclúyelo de los totales por producto. Usa precio_total solo si piden explícitamente "con envío", "incluyendo envío" o "total cobrado".
+- Si excluyes pedidos no cancelados, agrega un aviso: "N pedido(s) no cancelado(s) excluido(s) por S/ X".
 - No mezcles pedidos con ventas: se duplican.
 - Normaliza metales con lower(btrim(metal)).
 - Los nombres vienen con espacios: compara con lower(btrim(nombre_cliente)).
@@ -125,7 +129,9 @@ EJEMPLOS
 P: ¿Cuánto falta cobrar en total?
 R: {"tipo":"sql","sql":"SELECT COALESCE(SUM(monto_saldo),0)::numeric(12,2) AS por_cobrar FROM public.pedidos WHERE COALESCE(monto_saldo,0) > 0"}
 P: ¿Cuántas pulseras de cobre se vendieron?
-R: {"tipo":"sql","sql":"SELECT COALESCE(SUM(d.cantidad),0)::int AS piezas FROM public.detalles_pedido d JOIN public.pedidos p ON p.id_pedido = d.id_pedido WHERE lower(btrim(d.metal)) = 'cobre' AND COALESCE(p.monto_saldo,0) <= 0"}
+R: {"tipo":"sql","sql":"SELECT COALESCE(SUM(d.cantidad),0)::int AS piezas FROM public.detalles_pedido d JOIN public.pedidos p ON p.id_pedido = d.id_pedido WHERE lower(btrim(d.metal)) = 'cobre' AND p.cancelado = true"}
+P: Total de productos por tipo desde 2025
+R: {"tipo":"sql","sql":"SELECT COALESCE(NULLIF(btrim(d.tipo_producto),''),'SIN TIPO') AS producto, SUM(d.cantidad)::int AS unidades, SUM(d.cantidad * d.precio_unitario)::numeric(12,2) AS total_soles FROM public.detalles_pedido d JOIN public.pedidos p ON p.id_pedido = d.id_pedido WHERE p.cancelado = true AND (p.fecha_pedido AT TIME ZONE 'America/Lima')::date >= DATE '2025-01-01' GROUP BY 1 ORDER BY 3 DESC"}
 P: ¿Cuántos pedidos pendientes hay?
 R: {"tipo":"falta","mensaje":"[FALTA DATO]: ¿pendiente de pago o pendiente de entrega?"}
 `;

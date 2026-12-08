@@ -11,6 +11,7 @@ import { calcularCostos } from './produccion/calcularCostos.js';
 import { SUELDO_HORA_DEFECTO } from './produccion/constantes.js';
 import AnularModal from './produccion/components/AnularModal';
 import CostosModal from './produccion/components/CostosModal';
+import EnviarWebModal from '../components/EnviarWebModal';
 import DetalleModal from './produccion/components/DetalleModal';
 import ProduccionForm from './produccion/components/ProduccionForm';
 import ProduccionTable from './produccion/components/ProduccionTable';
@@ -49,6 +50,7 @@ const Produccion = () => {
     // Modal Registrar Costos al Finalizar
     const [showCostosModal, setShowCostosModal] = useState(false);
     const [itemToFinish, setItemToFinish] = useState(null);
+    const [productoParaWeb, setProductoParaWeb] = useState(null);
     const [costosFormData, setCostosFormData] = useState({
         costo_insumos_extra: '',
         peso_material_gramos: '',
@@ -58,7 +60,7 @@ const Produccion = () => {
     });
 
     useEffect(() => {
-        if (showCostosModal || showDetailModal || showAnularModal) {
+        if (showCostosModal || showDetailModal || showAnularModal || productoParaWeb) {
             document.body.style.overflow = 'hidden';
         } else {
             document.body.style.overflow = 'unset';
@@ -66,7 +68,7 @@ const Produccion = () => {
         return () => {
             document.body.style.overflow = 'unset';
         };
-    }, [showCostosModal, showDetailModal, showAnularModal]);
+    }, [showCostosModal, showDetailModal, showAnularModal, productoParaWeb]);
 
     const autoSelectedRef = useRef(null);
 
@@ -473,6 +475,7 @@ const Produccion = () => {
                     if (creado) {
                         await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
                         await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
+                        setProductoParaWeb(creado);
                         toast.success(
                             `✅ Terminado e ingresado al stock (${codigo} · +${cantidad}). Fija el precio en Inventario.`,
                             { duration: 5500 }
@@ -691,35 +694,6 @@ const Produccion = () => {
                 </Link>
             </div>
 
-            {/* Resumen compacto de materiales */}
-            {metalesDisponibles.length > 0 && (
-                <div className="max-w-4xl mx-auto mb-4 bg-white border border-gray-200 rounded-xl p-3">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                        <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Materiales en stock</h3>
-                        <Link to="/materiales" className="text-[10px] font-bold text-blue-600 hover:text-blue-700 uppercase">
-                            Gestionar
-                        </Link>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        {metalesDisponibles.map((m) => {
-                            const tieneStock = Number(m.stock_actual) > 0;
-                            return (
-                                <span
-                                    key={m.id}
-                                    className={`px-2 py-1 rounded-lg border text-[10px] font-semibold uppercase ${
-                                        tieneStock
-                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                            : 'bg-gray-50 border-gray-200 text-gray-500'
-                                    }`}
-                                >
-                                    {m.nombre}: {Number(m.stock_actual || 0).toFixed(2)} {m.unidad}
-                                </span>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-
             {/* Formulario */}
             <ProduccionForm
                 editingId={editingId}
@@ -779,6 +753,12 @@ const Produccion = () => {
                 loading={loading}
                 onClose={() => { setShowCostosModal(false); setItemToFinish(null); }}
                 onConfirm={handleConfirmTerminarWithCostos}
+            />
+
+            <EnviarWebModal
+                producto={productoParaWeb}
+                onClose={() => setProductoParaWeb(null)}
+                onEnviado={refrescar}
             />
 
             {/* Modal Detalle Histórico */}

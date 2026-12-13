@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { FaTimesCircle, FaCheckCircle, FaExclamationTriangle, FaSpinner, FaBoxOpen } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { METODOS_PAGO, TOLERANCIA_SALDO, calcularSaldo, cerrarPedido } from '../../utils/pedidosUtils';
+import { METODOS_PAGO, METODO_PAGO_DEFAULT, TOLERANCIA_SALDO, calcularSaldo, cerrarPedido } from '../../utils/pedidosUtils';
 import { ventasDB } from '../../utils/ventasClient';
 import { getLocalDate, toDateInputValue } from '../../utils/dateUtils';
 
@@ -10,12 +10,12 @@ const CerrarPedidoModal = ({
     isOpen,
     pedidos = [],
     fechaInicial = '',
-    metodoInicial = 'Efectivo',
+    metodoInicial = METODO_PAGO_DEFAULT,
     onClose,
     onSuccess
 }) => {
     const [filas, setFilas] = useState([]);
-    const [metodo, setMetodo] = useState('Efectivo');
+    const [metodo, setMetodo] = useState(METODO_PAGO_DEFAULT);
     const [fechaComun, setFechaComun] = useState('');
     const [cargando, setCargando] = useState(false);
     const [guardando, setGuardando] = useState(false);
@@ -28,7 +28,7 @@ const CerrarPedidoModal = ({
         const construir = async () => {
             setCargando(true);
             setResultados(null);
-            setMetodo(metodoInicial || 'Efectivo');
+            setMetodo(metodoInicial || METODO_PAGO_DEFAULT);
             setFechaComun(fechaInicial || getLocalDate());
 
             const rows = await Promise.all(pedidos.map(async (p) => {

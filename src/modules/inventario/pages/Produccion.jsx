@@ -55,8 +55,10 @@ const Produccion = () => {
         costo_insumos_extra: '',
         peso_material_gramos: '',
         horas_trabajo_real: '',
+        precio_venta: '',
         sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
-        merma_porcentaje: '3'
+        merma_porcentaje: '3',
+        mostrar_en_web: false
     });
 
     useEffect(() => {
@@ -215,7 +217,7 @@ const Produccion = () => {
         const detalleBase = producto.nombre_producto
             || `${producto.tipo_producto} ${producto.metal || ''}`;
         const detalleEnriquecido =
-            `${detalleBase} (Pedido #${producto.id_pedido})`.toUpperCase();
+            `${detalleBase} (Pedido #${producto.id_pedido})`;
 
         setFormData(prev => ({
             ...prev,
@@ -280,7 +282,7 @@ const Produccion = () => {
             observaciones: (item.observaciones || '').toUpperCase(),
             codigo_producto: item.codigo_producto || '',
             fecha_produccion: item.fecha_produccion || getLocalDate(),
-            complejidad: item.complejidad || 'Media',
+            complejidad: (item.complejidad === 'Alta' || item.complejidad === 'Compleja') ? 'Alta' : 'Normal',
             peso_material_gramos: item.peso_material_gramos || '',
             horas_trabajo_real: item.horas_trabajo_real || '',
             sueldo_hora_objetivo: item.sueldo_hora_objetivo || SUELDO_HORA_DEFECTO.toFixed(2),
@@ -377,8 +379,10 @@ const Produccion = () => {
             costo_insumos_extra: item.costo_insumos_extra ? String(item.costo_insumos_extra) : '',
             peso_material_gramos: item.peso_material_gramos ? String(item.peso_material_gramos) : '',
             horas_trabajo_real: item.horas_trabajo_real ? String(item.horas_trabajo_real) : '',
+            precio_venta: '',
             sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
-            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3'
+            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3',
+            mostrar_en_web: false
         });
         setShowCostosModal(true);
     };
@@ -462,20 +466,20 @@ const Produccion = () => {
                         codigo,
                         cantidad,
                         precio: 0,
-                        costo: parseFloat(itemToFinish.costo_total_unitario) || 0,
+                        costo: calculoAvanzadoLive.costoUnitarioCalculado || 0,
                         nombre: itemToFinish.nombre_producto || `${categoria} de ${material}`,
                         categoria,
                         material,
                         lote: itemToFinish.codigo_correlativo || `PR-${String(itemToFinish.id_produccion).padStart(4, '0')}`,
                         produccionId: itemToFinish.id_produccion,
-                        canalVenta: 'solo_whatsapp',
+                        canalVenta: costosFormData.mostrar_en_web ? 'web' : 'solo_whatsapp',
                         notas: 'Ingreso automático al terminar producción',
                     });
 
                     if (creado) {
                         await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
                         await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
-                        setProductoParaWeb(creado);
+                        if (costosFormData.mostrar_en_web) setProductoParaWeb(creado);
                         toast.success(
                             `✅ Terminado e ingresado al stock (${codigo} · +${cantidad}). Fija el precio en Inventario.`,
                             { duration: 5500 }

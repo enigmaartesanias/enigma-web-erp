@@ -17,6 +17,22 @@ const ProduccionForm = ({
     resetForm,
     onToggleDatePicker
 }) => {
+    const esPedido = formData.tipo_produccion === 'PEDIDO';
+    const pedidoNumero = String(formData.pedido_id || '').split('-')[0];
+    const detallePedido = (formData.nombre_producto || '')
+        .replace(/\s*\(PEDIDO\s*#\d+\)\s*$/i, '')
+        .trim();
+    const tipoPedido = (formData.tipo_producto || '').trim();
+    const descripcionPedido = detallePedido && tipoPedido && !detallePedido.toLowerCase().includes(tipoPedido.toLowerCase())
+        ? `${tipoPedido} (${detallePedido})`
+        : (detallePedido || tipoPedido || '');
+    const resumenPedido = [
+        descripcionPedido,
+        (formData.metal || '').toLowerCase(),
+        formData.cantidad ? `cantidad ${formData.cantidad}` : null,
+        pedidoNumero ? `pedido ${pedidoNumero}` : null
+    ].filter(Boolean).join(', ') || 'Selecciona un producto del pedido';
+
     return (
         <div className="bg-white shadow-lg rounded-lg p-4 md:p-6 mb-8 max-w-4xl mx-auto">
             <div className="flex justify-between items-center border-b pb-4 mb-6">
@@ -100,80 +116,98 @@ const ProduccionForm = ({
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Producto *</label>
-                            <select
-                                name="tipo_producto"
-                                className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white"
-                                value={formData.tipo_producto}
-                                onChange={handleChange}
-                                disabled={formData.tipo_produccion === 'PEDIDO'}
-                                required
-                            >
-                                <option value="">-- Selecciona producto --</option>
-                                {tiposProducto.map(t => <option key={t.id || t.nombre} value={t.nombre}>{t.nombre}</option>)}
-                            </select>
+                    {esPedido ? (
+                        <div className="space-y-3">
+                            <div className="bg-white rounded-lg border border-purple-100 px-3 py-2.5">
+                                <p className="text-sm font-semibold text-gray-800 leading-snug">
+                                    {resumenPedido}
+                                </p>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Complejidad *</label>
+                                <select
+                                    name="complejidad"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white font-medium"
+                                    value={formData.complejidad}
+                                    onChange={handleChange}
+                                    required
+                                >
+                                    <option value="Normal">Normal / Estándar (1.0x)</option>
+                                    <option value="Alta">Alta / Compleja (1.5x)</option>
+                                </select>
+                            </div>
                         </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Metal *</label>
-                            <select
-                                name="metal"
-                                className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white"
-                                value={formData.metal}
-                                onChange={handleChange}
-                                disabled={formData.tipo_produccion === 'PEDIDO'}
-                                required
-                            >
-                                <option value="">-- Selecciona metal --</option>
-                                {metalesDisponibles.map(m => (
-                                    <option key={m.id} value={m.nombre}>
-                                        {m.nombre}
-                                    </option>
-                                ))}
-                            </select>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Producto *</label>
+                                <select
+                                    name="tipo_producto"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white"
+                                    value={formData.tipo_producto}
+                                    onChange={handleChange}
+                                    required
+                                >
+                                    <option value="">-- Selecciona producto --</option>
+                                    {tiposProducto.map(t => <option key={t.id || t.nombre} value={t.nombre}>{t.nombre}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Metal *</label>
+                                <select
+                                    name="metal"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white"
+                                    value={formData.metal}
+                                    onChange={handleChange}
+                                    required
+                                >
+                                    <option value="">-- Selecciona metal --</option>
+                                    {metalesDisponibles.map(m => (
+                                        <option key={m.id} value={m.nombre}>
+                                            {m.nombre}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Complejidad *</label>
+                                <select
+                                    name="complejidad"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white font-medium"
+                                    value={formData.complejidad}
+                                    onChange={handleChange}
+                                    required
+                                >
+                                    <option value="Normal">Normal / Estándar (1.0x)</option>
+                                    <option value="Alta">Alta / Compleja (1.5x)</option>
+                                </select>
+                            </div>
+                            <div className="md:col-span-1">
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Detalle para taller *</label>
+                                <textarea
+                                    name="nombre_producto"
+                                    rows="2"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm uppercase font-medium focus:ring-2 focus:ring-purple-500 outline-none"
+                                    placeholder="EJ: ANILLO ARIETE - PLATA - TALLA 8"
+                                    value={formData.nombre_producto}
+                                    onChange={handleChange}
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Cantidad *</label>
+                                <input
+                                    type="number"
+                                    name="cantidad"
+                                    min="1"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm"
+                                    value={formData.cantidad}
+                                    onChange={handleChange}
+                                    required
+                                />
+                            </div>
                         </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Complejidad *</label>
-                            <select
-                                name="complejidad"
-                                className="w-full rounded-md border-gray-300 border p-2 text-sm bg-white font-medium"
-                                value={formData.complejidad}
-                                onChange={handleChange}
-                                required
-                            >
-                                <option value="Normal">Normal / Estándar (1.0x)</option>
-                                <option value="Alta">Alta / Compleja (1.5x)</option>
-                            </select>
-                        </div>
-                        <div className="md:col-span-1">
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">
-                                {formData.tipo_produccion === 'PEDIDO' ? 'Detalle (Generado Automáticamente)' : 'Detalle para taller *'}
-                            </label>
-                            <textarea
-                                name="nombre_producto"
-                                rows="2"
-                                className="w-full rounded-md border-gray-300 border p-2 text-sm uppercase font-medium focus:ring-2 focus:ring-purple-500 outline-none"
-                                placeholder="EJ: ANILLO ARIETE - PLATA - TALLA 8"
-                                value={formData.nombre_producto}
-                                onChange={handleChange}
-                                required={formData.tipo_produccion === 'STOCK'}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Cantidad *</label>
-                            <input
-                                type="number"
-                                name="cantidad"
-                                min="1"
-                                className="w-full rounded-md border-gray-300 border p-2 text-sm"
-                                value={formData.cantidad}
-                                onChange={handleChange}
-                                readOnly={formData.tipo_produccion === 'PEDIDO'}
-                                required
-                            />
-                        </div>
-                    </div>
+                    )}
                 </div>
 
                 <div>

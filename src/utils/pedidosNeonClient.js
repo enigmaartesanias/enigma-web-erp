@@ -13,7 +13,7 @@ const sql = neon(DATABASE_URL);
 export const pedidosDB = {
   // Obtener todos los pedidos con sus relaciones
   async getAll() {
-    console.log('🔄 DEBUG: Iniciando getAll() en Neon Client...');
+    if (import.meta.env.DEV) console.log('🔄 DEBUG: Iniciando getAll() en Neon Client...');
     try {
       const pedidos = await sql`
 
@@ -180,9 +180,24 @@ export const pedidosDB = {
     return pedido;
   },
 
-  // Eliminar pedido
+  // Eliminar pedido y sus relaciones.
+  // La base real no tiene ON DELETE CASCADE, así que se borran explícitamente.
   async delete(id) {
-    // Los detalles y pagos se eliminan automáticamente por CASCADE
+    if (typeof sql.transaction === 'function') {
+      try {
+        await sql.transaction([
+          sql`DELETE FROM pagos WHERE id_pedido = ${id}`,
+          sql`DELETE FROM detalles_pedido WHERE id_pedido = ${id}`,
+          sql`DELETE FROM pedidos WHERE id_pedido = ${id}`
+        ]);
+        return;
+      } catch (txError) {
+        console.warn('Fallo sql.transaction al eliminar pedido, ejecutando secuencial:', txError);
+      }
+    }
+
+    await sql`DELETE FROM pagos WHERE id_pedido = ${id}`;
+    await sql`DELETE FROM detalles_pedido WHERE id_pedido = ${id}`;
     await sql`DELETE FROM pedidos WHERE id_pedido = ${id}`;
   },
 
@@ -238,6 +253,23 @@ export const pedidosDB = {
       RETURNING *
     `;
     return pago;
+  },
+
+  // Actualizar un pago existente de un pedido (para corregir el adelanto inicial)
+  async updatePago(id, idPedido, { monto, metodo_pago }) {
+    const [pago] = await sql`
+      UPDATE pagos
+      SET monto = ${monto},
+          metodo_pago = ${metodo_pago}
+      WHERE id = ${id} AND id_pedido = ${idPedido}
+      RETURNING *
+    `;
+    return pago;
+  },
+
+  // Eliminar un pago concreto de un pedido (cuando el adelanto se corrige a 0)
+  async deletePago(id, idPedido) {
+    await sql`DELETE FROM pagos WHERE id = ${id} AND id_pedido = ${idPedido}`;
   },
 
   // Registrar pago y actualizar saldo del pedido (atómico con sql.transaction si está disponible)
@@ -314,23 +346,23 @@ export const pedidosDB = {
 
   // ELIMINACIÓN DE PEDIDO COMPLETO (SOLO DESDE PRODUCCIÓN)
   async eliminarPedidoCompleto(id) {
-    console.log(`⚠️ Iniciando eliminación total del pedido #${id}`);
+    if (import.meta.env.DEV) console.log(`⚠️ Iniciando eliminación total del pedido #${id}`);
     try {
       // 1. Eliminar de produccion_taller
       await sql`DELETE FROM produccion_taller WHERE pedido_id = ${id}`;
-      console.log('✅ Registros de producción eliminados');
+      if (import.meta.env.DEV) console.log('✅ Registros de producción eliminados');
 
       // 2. Eliminar pagos
       await sql`DELETE FROM pagos WHERE id_pedido = ${id}`;
-      console.log('✅ Registros de pagos eliminados');
+      if (import.meta.env.DEV) console.log('✅ Registros de pagos eliminados');
 
       // 3. Eliminar detalles del pedido (por si acaso no hay CASCADE)
       await sql`DELETE FROM detalles_pedido WHERE id_pedido = ${id}`;
-      console.log('✅ Detalles del pedido eliminados');
+      if (import.meta.env.DEV) console.log('✅ Detalles del pedido eliminados');
 
       // 4. Eliminar el pedido
       const [deleted] = await sql`DELETE FROM pedidos WHERE id_pedido = ${id} RETURNING id_pedido`;
-      console.log('✅ Registro del pedido eliminado definitivamente');
+      if (import.meta.env.DEV) console.log('✅ Registro del pedido eliminado definitivamente');
 
       return deleted;
     } catch (error) {

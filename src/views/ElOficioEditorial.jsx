@@ -124,10 +124,11 @@ const ElOficioEditorial = () => {
                 style={{ width: 180, aspectRatio: '9/16', borderColor: '#e4ddd1' }}
               >
                 <iframe
-                  src={`https://www.youtube.com/embed/${VIDEO_PROCESO_ID}?rel=0&modestbranding=1`}
+                  src={`https://www.youtube-nocookie.com/embed/${VIDEO_PROCESO_ID}?rel=0&modestbranding=1`}
                   title="El proceso del taller — Enigma Joyas de Autor"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="encrypted-media; picture-in-picture"
                   allowFullScreen
+                  loading="lazy"
                   className="absolute inset-0 w-full h-full"
                   style={{ border: 'none' }}
                 />
@@ -179,10 +180,11 @@ const ElOficioEditorial = () => {
                 style={{ aspectRatio: '16/9', borderColor: '#e4ddd1' }}
               >
                 <iframe
-                  src={`https://www.youtube.com/embed/${VIDEO_REPORTAJE_ID}?rel=0&modestbranding=1`}
+                  src={`https://www.youtube-nocookie.com/embed/${VIDEO_REPORTAJE_ID}?rel=0&modestbranding=1`}
                   title="Entrevista — Enigma, pionero digital en el Perú"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="encrypted-media; picture-in-picture"
                   allowFullScreen
+                  loading="lazy"
                   className="absolute inset-0 w-full h-full"
                   style={{ border: 'none' }}
                 />

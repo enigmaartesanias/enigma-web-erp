@@ -156,7 +156,7 @@ const ProductosAdmin = () => {
                 slug = generateSlug(formData.titulo) + '-' + timestamp;
             }
 
-            console.log('Enviando producto con slug:', slug); // Debug logging
+            if (import.meta.env.DEV) console.log('Enviando producto con slug:', slug); // Debug logging
 
             const formDataToSend = {
                 ...productData,

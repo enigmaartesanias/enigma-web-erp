@@ -87,6 +87,7 @@ const Pedidos = () => {
     const [calculos, setCalculos] = useState({ precio_total_sin_igv: 0, monto_igv: 0, precio_total: 0, monto_saldo: 0, cancelado: false });
 
     const [activeTab, setActiveTab] = useState('pendientes');
+    const [expandidos, setExpandidos] = useState([]);
     const [menuPedido, setMenuPedido] = useState(null);
     const [tiposDisponibles, setTiposDisponibles] = useState([]);
 
@@ -127,7 +128,7 @@ const Pedidos = () => {
     }, []);
 
     // La selección es por pestaña: al cambiar, no arrastrar pedidos de otra vista.
-    useEffect(() => { setSeleccionados([]); }, [activeTab]);
+    useEffect(() => { setSeleccionados([]); setExpandidos([]); }, [activeTab]);
 
     const loadTipos = async () => {
         try {
@@ -615,8 +616,6 @@ const Pedidos = () => {
             return estadoProd !== 'terminado';
         } else if (activeTab === 'terminados') {
             return estadoProd === 'terminado' && estadoPed !== 'entregado';
-        } else if (activeTab === 'entregados') {
-            return estadoPed === 'entregado' && Number(p.monto_saldo) > TOLERANCIA_SALDO;
         }
         return true;
     });
@@ -634,13 +633,15 @@ const Pedidos = () => {
         .filter(p => seleccionados.includes(p.id_pedido) && Number(p.monto_saldo) > TOLERANCIA_SALDO)
         .reduce((acc, p) => acc + Number(p.monto_saldo), 0);
 
-    const deudaEntregados = filteredPedidos.reduce((acc, p) => acc + Number(p.monto_saldo || 0), 0);
-
     // ========================================
     // CIERRE HISTÓRICO / EN LOTE
     // ========================================
     const toggleSeleccion = (id) => {
         setSeleccionados(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    };
+
+    const toggleExpandido = (id) => {
+        setExpandidos(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
     };
 
     const toggleSeleccionarTodos = () => {
@@ -684,12 +685,9 @@ const Pedidos = () => {
     };
 
     const accionPrincipal = (pedido) => {
-        if (activeTab === 'terminados' || activeTab === 'entregados') {
+        if (activeTab === 'terminados') {
             if (tieneSaldoPendiente(pedido)) {
                 return { label: 'Cobrar', Icon: FaMoneyBillWave, btnClass: 'bg-emerald-600 hover:bg-emerald-700', compact: true, onClick: () => handleOpenPayModal(pedido) };
-            }
-            if (activeTab === 'entregados') {
-                return { label: 'Ver', Icon: FaEye, btnClass: 'bg-slate-600 hover:bg-slate-700', onClick: () => handlePrint(pedido) };
             }
             return { label: 'Entregar', Icon: FaCar, btnClass: 'bg-blue-600 hover:bg-blue-700', onClick: () => handleEntregar(pedido) };
         }
@@ -714,14 +712,6 @@ const Pedidos = () => {
         const saldo = tieneSaldoPendiente(pedido);
         const enProd = estaEnProduccion(pedido);
         const faltan = pedido.tiene_productos_pendientes;
-
-        if (activeTab === 'entregados') {
-            acciones.push({ label: 'Ver nota', Icon: FaEye, onClick: () => handlePrint(pedido) });
-            if (saldo) {
-                acciones.push({ label: 'Cobrar saldo', Icon: FaMoneyBillWave, onClick: () => handleOpenPayModal(pedido) });
-            }
-            return acciones;
-        }
 
         if (activeTab === 'terminados') {
             acciones.push({ label: 'Ver nota', Icon: FaEye, onClick: () => handlePrint(pedido) });
@@ -1088,8 +1078,7 @@ const Pedidos = () => {
                     (() => {
                         const counts = {
                             pendientes: pedidos.filter(p => p.estado_pedido !== 'entregado' && p.estado_pedido !== 'cancelado' && p.estado_produccion !== 'terminado').length,
-                            terminados: pedidos.filter(p => p.estado_produccion === 'terminado' && p.estado_pedido !== 'entregado').length,
-                            entregados: pedidos.filter(p => p.estado_pedido === 'entregado' && Number(p.monto_saldo) > TOLERANCIA_SALDO).length
+                            terminados: pedidos.filter(p => p.estado_produccion === 'terminado' && p.estado_pedido !== 'entregado').length
                         };
 
                         return (
@@ -1121,18 +1110,6 @@ const Pedidos = () => {
                                         </span>
                                     </button>
 
-                                    <button
-                                        onClick={() => setActiveTab('entregados')}
-                                        className={`whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors flex items-center gap-2 ${activeTab === 'entregados'
-                                            ? 'border-slate-500 text-slate-700'
-                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                                            }`}
-                                    >
-                                        <span>Por cobrar</span>
-                                        <span className={`ml-1 py-0.5 px-2.5 rounded-full text-xs font-bold ${activeTab === 'entregados' ? 'bg-slate-100 text-slate-700' : 'bg-gray-100 text-gray-600'}`}>
-                                            {counts.entregados}
-                                        </span>
-                                    </button>
                                 </nav>
                             </div>
                         );
@@ -1158,16 +1135,13 @@ const Pedidos = () => {
                             </button>
                         </div>
                     )}
-                    {(activeTab === 'terminados' || activeTab === 'entregados') && (
+                    {activeTab === 'terminados' && (
                         <div className="p-3 rounded-lg flex justify-between md:justify-center items-center text-sm border border-gray-200">
                             <span className="text-gray-700 font-semibold uppercase tracking-wide">
-                                {activeTab === 'entregados' ? 'POR COBRAR' : 'PEDIDOS LISTOS PARA ENTREGA'}
+                                PEDIDOS LISTOS PARA ENTREGA
                             </span>
                             <span className="font-bold text-2xl text-gray-900 ml-4">
                                 {filteredPedidos.length}
-                                {activeTab === 'entregados' && deudaEntregados > 0 && (
-                                    <span className="text-sm font-bold text-red-600 ml-2">S/ {deudaEntregados.toFixed(2)}</span>
-                                )}
                             </span>
                         </div>
                     )}
@@ -1177,19 +1151,17 @@ const Pedidos = () => {
                     <table className="min-w-full divide-y divide-gray-200">
                         <thead className="bg-gray-100">
                             <tr>
-                                {(activeTab === 'terminados' || activeTab === 'entregados') ? (
+                                {activeTab === 'terminados' ? (
                                     <>
-                                        {activeTab === 'terminados' && (
-                                            <th className="px-3 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider w-10">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={filteredPedidos.length > 0 && filteredPedidos.every(p => seleccionados.includes(p.id_pedido))}
-                                                    onChange={toggleSeleccionarTodos}
-                                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                                                    title="Seleccionar todos"
-                                                />
-                                            </th>
-                                        )}
+                                        <th className="px-3 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider w-10">
+                                            <input
+                                                type="checkbox"
+                                                checked={filteredPedidos.length > 0 && filteredPedidos.every(p => seleccionados.includes(p.id_pedido))}
+                                                onChange={toggleSeleccionarTodos}
+                                                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                                title="Seleccionar todos"
+                                            />
+                                        </th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Fecha</th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Cliente</th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-1/4">Producto</th>
@@ -1226,7 +1198,7 @@ const Pedidos = () => {
                         <tbody className="bg-white divide-y divide-gray-200">
                             {filteredPedidos.length === 0 ? (
                                 <tr>
-                                    <td colSpan={activeTab === 'entregados' ? 7 : (modoHistorico && activeTab === 'pendientes' ? 9 : 8)} className="px-6 py-4 text-center text-gray-500 font-medium italic">No hay pedidos activos en esta categoría.</td>
+                                    <td colSpan={modoHistorico && activeTab === 'pendientes' ? 9 : 8} className="px-6 py-4 text-center text-gray-500 font-medium italic">No hay pedidos activos en esta categoría.</td>
                                 </tr>
                             ) : (
                                 filteredPedidos.map((pedido) => {
@@ -1237,19 +1209,18 @@ const Pedidos = () => {
                                         0
                                     ) || 0;
                                     return (
-                                    <tr key={pedido.id_pedido} className="hover:bg-gray-50/50 transition-colors group">
-                                        {(activeTab === 'terminados' || activeTab === 'entregados') ? (
+                                    <React.Fragment key={pedido.id_pedido}>
+                                    <tr className="hover:bg-gray-50/50 transition-colors group">
+                                        {activeTab === 'terminados' ? (
                                             <>
-                                                {activeTab === 'terminados' && (
-                                                    <td className="px-3 py-4 whitespace-nowrap text-center">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={seleccionados.includes(pedido.id_pedido)}
-                                                            onChange={() => toggleSeleccion(pedido.id_pedido)}
-                                                            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                                                        />
-                                                    </td>
-                                                )}
+                                                <td className="px-3 py-4 whitespace-nowrap text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={seleccionados.includes(pedido.id_pedido)}
+                                                        onChange={() => toggleSeleccion(pedido.id_pedido)}
+                                                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                                    />
+                                                </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">{formatLocalDate(pedido.fecha_pedido)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                                     <span>{pedido.nombre_cliente}</span>
@@ -1264,18 +1235,12 @@ const Pedidos = () => {
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-center">
-                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${activeTab === 'entregados' ? 'bg-slate-100 text-slate-700' : 'bg-green-100 text-green-800'}`}>
-                                                        ● {activeTab === 'entregados' ? 'Entregado' : 'Listo'}
+                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                        ● Listo
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-center">
-                                                    {activeTab === 'entregados' ? (
-                                                        <span className={`text-sm font-bold ${Number(pedido.monto_a_cuenta) > 0 ? 'text-green-700' : 'text-gray-400'}`}>
-                                                            S/ {Number(pedido.monto_a_cuenta || 0).toFixed(2)}
-                                                        </span>
-                                                    ) : (
-                                                        <EstadoPagoBadge pedido={pedido} />
-                                                    )}
+                                                    <EstadoPagoBadge pedido={pedido} />
                                                 </td>
                                                 <td className={`px-4 py-4 whitespace-nowrap text-sm font-bold text-right ${pedido.monto_saldo > 0 ? 'text-red-600' : 'text-green-600'}`}>S/ {pedido.monto_saldo.toFixed(2)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-right">
@@ -1318,8 +1283,33 @@ const Pedidos = () => {
                                                         ● {estadoProduccionTexto(pedido)}
                                                     </span>
                                                 </td>
-                                                <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
-                                                    {totalPiezas > 0 ? `${totalPiezas} ${totalPiezas === 1 ? 'pieza' : 'piezas'}` : '-'}
+                                                <td className="px-4 py-4 text-sm text-gray-600">
+                                                    {(() => {
+                                                        const pendientes = pedido.detalles_pendientes || [];
+                                                        const piezasPendientes = pendientes.reduce((acc, d) => acc + (parseInt(d.cantidad) || 0), 0);
+                                                        const abierto = expandidos.includes(pedido.id_pedido);
+                                                        return (
+                                                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                                                <span>{totalPiezas > 0 ? `${totalPiezas} ${totalPiezas === 1 ? 'pieza' : 'piezas'}` : '-'}</span>
+                                                                {pendientes.length > 0 && (
+                                                                    <>
+                                                                        <span className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                                                                            {piezasPendientes} pend.
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => toggleExpandido(pedido.id_pedido)}
+                                                                            className="text-gray-400 hover:text-gray-700 p-0.5"
+                                                                            title={abierto ? 'Ocultar productos pendientes' : 'Ver productos pendientes'}
+                                                                            aria-label={abierto ? 'Ocultar productos pendientes' : 'Ver productos pendientes'}
+                                                                        >
+                                                                            <FaChevronRight size={10} className={`transition-transform ${abierto ? 'rotate-90' : ''}`} />
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">S/ {pedido.precio_total?.toFixed(2)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-center">
@@ -1360,6 +1350,26 @@ const Pedidos = () => {
                                             </>
                                         )}
                                     </tr>
+                                    {activeTab === 'pendientes' && expandidos.includes(pedido.id_pedido) && (pedido.detalles_pendientes?.length > 0) && (
+                                        <tr className="bg-amber-50/40">
+                                            <td colSpan={modoHistorico ? 9 : 8} className="px-4 md:px-6 py-3">
+                                                <p className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">
+                                                    Pendientes de producción
+                                                </p>
+                                                <div className="divide-y divide-amber-100">
+                                                    {pedido.detalles_pendientes.map(d => (
+                                                        <div key={d.id_detalle} className="flex items-center justify-between gap-3 py-1.5">
+                                                            <span className="text-sm text-gray-700">
+                                                                {d.nombre_producto || `${d.tipo_producto || 'Producto'} ${d.metal || ''}`.trim()}
+                                                            </span>
+                                                            <span className="text-xs font-bold text-gray-500 whitespace-nowrap">x{parseInt(d.cantidad) || 0}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </React.Fragment>
                                     );
                                 })
                             )}
@@ -1418,7 +1428,7 @@ const Pedidos = () => {
                         </div>
                         <p className="text-[11px] text-gray-400 flex-1 min-w-[180px]">
                             {deudaSeleccionada > 0
-                                ? `Deuda pendiente: S/ ${deudaSeleccionada.toFixed(2)} (se podrá cobrar en Entregados).`
+                                ? `Deuda pendiente: S/ ${deudaSeleccionada.toFixed(2)} (figura en Reportes).`
                                 : 'Todos pagados.'}
                         </p>
                         <div className="flex gap-2">

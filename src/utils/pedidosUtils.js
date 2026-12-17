@@ -6,7 +6,9 @@ import { getLocalDate, toTimestampNoon } from './dateUtils';
 
 export const TOLERANCIA_SALDO = 0.05;
 
-export const METODOS_PAGO = ['Efectivo', 'Billetera digital', 'Transferencia'];
+export const METODO_PAGO_DEFAULT = 'Billetera digital';
+
+export const METODOS_PAGO = [METODO_PAGO_DEFAULT, 'Efectivo', 'Transferencia'];
 
 /**
  * Formatea una fecha ISO o string al formato local dd/mm/yy

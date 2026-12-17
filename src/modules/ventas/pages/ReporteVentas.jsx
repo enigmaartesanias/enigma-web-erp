@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ventasDB } from '../../../utils/ventasClient';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
+import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
 import { FaArrowLeft, FaCalendar, FaChartLine, FaDollarSign, FaFileInvoice, FaFilter, FaBan, FaEye, FaExclamationTriangle, FaImage, FaMoneyBillWave, FaSlidersH, FaTimes } from 'react-icons/fa';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
@@ -124,6 +125,8 @@ export default function ReporteVentas() {
                         Number(item.cantidad) || 0,
                         anularModal.venta.id
                     );
+                    // Reflejar la devolución en la web sin bloquear la anulación.
+                    sincronizarProductoPorId(item.producto_id).catch(() => {});
                 }
             }
 

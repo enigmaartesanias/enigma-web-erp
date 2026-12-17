@@ -1,0 +1,2 @@
+Worker local en http://localhost:8787
+Modelo: nvidia/nemotron-3-ultra-550b-a55b:free

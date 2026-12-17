@@ -1,10 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { Link } from 'react-router-dom';
-import { FaArrowLeft, FaImage, FaTimes, FaWhatsapp, FaCamera, FaSpinner, FaEdit, FaBan } from 'react-icons/fa';
-import { storage } from '../../../firebaseConfig';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { compressAndResizeImage } from '../../../utils/imageOptimizer';
+import { FaArrowLeft, FaTimes, FaWhatsapp, FaSpinner, FaEdit, FaBan } from 'react-icons/fa';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Helper para quitar tildes y mayúsculas
@@ -28,17 +25,12 @@ const ProduccionReporte = () => {
     });
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
-    const [selectedImage, setSelectedImage] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
 
     const currentYear = new Date().getFullYear();
     const [fechaInicio, setFechaInicio] = useState('2025-01-01');
     const [fechaFin, setFechaFin] = useState(`${currentYear}-12-31`);
-
-    const [showPhotoUploadModal, setShowPhotoUploadModal] = useState(false);
-    const [itemForPhoto, setItemForPhoto] = useState(null);
-    const [uploadingImage, setUploadingImage] = useState(false);
 
     // Estados para Edición Completa en Reporte
     const [showEditModal, setShowEditModal] = useState(false);
@@ -182,7 +174,6 @@ const ProduccionReporte = () => {
                 otros_gastos: parseFloat(editFormData.otros_gastos) || 0,
                 estado_produccion: itemToEdit.estado_produccion,
                 observaciones: (editFormData.observaciones || '').toUpperCase(),
-                imagen_url: itemToEdit.imagen_url || '',
                 codigo_producto: itemToEdit.codigo_producto,
                 fecha_produccion: itemToEdit.fecha_produccion,
                 complejidad: itemToEdit.complejidad || 'Media',
@@ -215,36 +206,6 @@ const ProduccionReporte = () => {
             fetchData();
         } catch (error) {
             toast.error('Error al anular: ' + error.message);
-        }
-    };
-
-    const handlePhotoUpload = async (file) => {
-        if (!itemForPhoto || !file) return;
-
-        setUploadingImage(true);
-        try {
-            const optimizedFile = await compressAndResizeImage(file, { maxSizeMB: 0.5, maxWidth: 1024, quality: 0.8 });
-            const fileExtension = optimizedFile.name?.split('.').pop() || 'jpg';
-            const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-            const fileName = `produccion/${uniqueId}.${fileExtension}`;
-
-            const storageRef = ref(storage, fileName);
-            await uploadBytes(storageRef, optimizedFile);
-            const downloadURL = await getDownloadURL(storageRef);
-
-            await produccionDB.update(itemForPhoto.id_produccion, {
-                ...itemForPhoto,
-                imagen_url: downloadURL
-            });
-
-            toast.success('Foto actualizada correctamente');
-            setShowPhotoUploadModal(false);
-            setItemForPhoto(null);
-            fetchData();
-        } catch (error) {
-            toast.error('Error al subir foto: ' + error.message);
-        } finally {
-            setUploadingImage(false);
         }
     };
 
@@ -403,7 +364,6 @@ const ProduccionReporte = () => {
                                                     <span className="text-[13px] md:text-sm font-bold text-gray-800 uppercase leading-tight">
                                                         {item.nombre_producto || `${item.tipo_producto} – ${normalizeStr(item.metal)}`}
                                                     </span>
-                                                    {item.imagen_url && <FaCamera className="text-blue-400 opacity-60 flex-shrink-0" size={10} />}
                                                 </div>
                                             </div>
                                         </td>
@@ -455,24 +415,6 @@ const ProduccionReporte = () => {
                                                         title="Anular Registro"
                                                     >
                                                         <FaBan size={13} />
-                                                    </button>
-                                                )}
-
-                                                {item.imagen_url ? (
-                                                    <button
-                                                        onClick={() => setSelectedImage(item)}
-                                                        className="w-8 h-8 flex items-center justify-center rounded-lg text-blue-600 bg-blue-50 border border-blue-100 hover:bg-blue-100 shadow-sm transition-all"
-                                                        title="Ver foto"
-                                                    >
-                                                        <FaImage size={14} />
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        onClick={() => { setItemForPhoto(item); setShowPhotoUploadModal(true); }}
-                                                        className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 bg-gray-50 border border-gray-100 hover:bg-gray-100 shadow-sm transition-all"
-                                                        title="Subir foto"
-                                                    >
-                                                        <FaCamera size={14} />
                                                     </button>
                                                 )}
                                             </div>

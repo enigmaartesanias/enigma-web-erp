@@ -33,18 +33,18 @@ const ProduccionTable = ({
             <h3 className="text-2xl font-bold mb-4 text-gray-800">Registros de Producción</h3>
 
             <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
-                <div className="flex flex-wrap gap-2">
-                    <button onClick={() => setFilterType('pedidos')} className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 ${filterType === 'pedidos' ? 'bg-amber-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
+                <div className="flex flex-nowrap gap-1.5 sm:gap-2">
+                    <button onClick={() => setFilterType('pedidos')} className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-md text-[11px] sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${filterType === 'pedidos' ? 'bg-amber-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
                         Pedidos
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${filterType === 'pedidos' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.pedidos}</span>
+                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold ${filterType === 'pedidos' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.pedidos}</span>
                     </button>
-                    <button onClick={() => setFilterType('stock')} className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 ${filterType === 'stock' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
+                    <button onClick={() => setFilterType('stock')} className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-md text-[11px] sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${filterType === 'stock' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
                         Stock
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${filterType === 'stock' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.stock}</span>
+                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold ${filterType === 'stock' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.stock}</span>
                     </button>
-                    <button onClick={() => setFilterType('todos')} className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 ${filterType === 'todos' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
+                    <button onClick={() => setFilterType('todos')} className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-md text-[11px] sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${filterType === 'todos' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
                         Todos
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${filterType === 'todos' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.todos}</span>
+                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold ${filterType === 'todos' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.todos}</span>
                     </button>
                 </div>
 
@@ -174,30 +174,42 @@ const ProduccionTable = ({
                     No se encontraron registros de producción.
                 </div>
             ) : (
-                <div className="flex flex-col sm:flex-row justify-between items-center bg-gray-50 px-4 py-3 border-t border-gray-200 mt-2 rounded-b-lg gap-4">
-                    <div className="text-xs text-gray-500 font-medium">
-                        Mostrando <span className="text-gray-800">{(currentPage - 1) * itemsPerPage + 1}</span> a <span className="text-gray-800">{Math.min(currentPage * itemsPerPage, totalItems)}</span> de <span className="text-gray-800 font-bold">{totalItems}</span> registros
+                <div className="flex items-center justify-between bg-gray-50 px-3 sm:px-4 py-2.5 border-t border-gray-200 mt-2 rounded-b-lg gap-2">
+                    <div className="text-[10px] sm:text-xs text-gray-500 font-medium whitespace-nowrap">
+                        <span className="hidden sm:inline">Mostrando </span>
+                        <span className="text-gray-800 font-semibold">{(currentPage - 1) * itemsPerPage + 1}</span>
+                        <span className="text-gray-400">–</span>
+                        <span className="text-gray-800 font-semibold">{Math.min(currentPage * itemsPerPage, totalItems)}</span>
+                        <span className="text-gray-400"> / </span>
+                        <span className="text-gray-800 font-bold">{totalItems}</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 sm:gap-2">
                         <button
                             onClick={() => onPageChange(prev => Math.max(prev - 1, 1))}
                             disabled={currentPage === 1}
-                            className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-xs font-bold hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                            aria-label="Página anterior"
+                            className="px-2 sm:px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-[10px] sm:text-xs font-bold hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all whitespace-nowrap"
                         >
-                            Anterior
+                            <span className="hidden sm:inline">Anterior</span>
+                            <span className="sm:hidden">Ant.</span>
                         </button>
 
-                        <div className="flex items-center justify-center px-4 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-700">
-                            Página {currentPage} de {totalPages}
+                        <div className="flex items-center justify-center px-2 sm:px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[10px] sm:text-xs font-bold text-gray-700 whitespace-nowrap">
+                            <span className="hidden sm:inline">Página&nbsp;</span>
+                            {currentPage}
+                            <span className="text-gray-400">&nbsp;/&nbsp;</span>
+                            {totalPages}
                         </div>
 
                         <button
                             onClick={() => onPageChange(prev => Math.min(prev + 1, totalPages))}
                             disabled={currentPage === totalPages}
-                            className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-xs font-bold hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                            aria-label="Página siguiente"
+                            className="px-2 sm:px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-[10px] sm:text-xs font-bold hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all whitespace-nowrap"
                         >
-                            Siguiente
+                            <span className="hidden sm:inline">Siguiente</span>
+                            <span className="sm:hidden">Sig.</span>
                         </button>
                     </div>
                 </div>

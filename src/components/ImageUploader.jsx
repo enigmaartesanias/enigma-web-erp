@@ -65,7 +65,7 @@ const ImageUploader = ({
                 throw new Error('No se pudo obtener la URL pública de la imagen.');
             }
 
-            console.log('✅ Imagen subida con éxito:', publicUrl);
+            if (import.meta.env.DEV) console.log('✅ Imagen subida con éxito:', publicUrl);
 
             // 6. Asignación inmediata al estado del formulario
             if (onUploadSuccess) {

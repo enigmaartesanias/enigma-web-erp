@@ -5,7 +5,7 @@ import { tiposProductoDB } from '../utils/tiposProductoDB';
 import { materialesDB } from '../utils/materialesNeonClient';
 import { getLocalDate } from '../utils/dateUtils';
 import { ventasDB } from '../utils/ventasClient';
-import { TOLERANCIA_SALDO, METODOS_PAGO, calcularSaldo, estadoPago, formatLocalDate, asegurarVentaPedido } from '../utils/pedidosUtils';
+import { TOLERANCIA_SALDO, METODOS_PAGO, METODO_PAGO_DEFAULT, calcularSaldo, estadoPago, formatLocalDate, asegurarVentaPedido } from '../utils/pedidosUtils';
 import PagoModal from './pedidos/PagoModal';
 import NotaPedido from './pedidos/NotaPedido';
 import CerrarPedidoModal from './pedidos/CerrarPedidoModal';
@@ -13,7 +13,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FaEdit, FaTrash, FaCheckCircle, FaPlus, FaMoneyBillWave, FaPhone, FaArrowLeft, FaHammer, FaCar, FaEye, FaTruck, FaMapMarkerAlt, FaChevronRight } from 'react-icons/fa';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from './ui/ConfirmModal';
-import Tooltip from './ui/Tooltip';
 
 // ========================================
 // COMPONENTES DE BADGE
@@ -38,6 +37,7 @@ const Pedidos = () => {
     const [loading, setLoading] = useState(false);
     const [pedidos, setPedidos] = useState([]);
     const [editingId, setEditingId] = useState(null);
+    const [pedidoOriginal, setPedidoOriginal] = useState(null);
     const [showPrintModal, setShowPrintModal] = useState(false);
     const [printPedido, setPrintPedido] = useState(null);
     const [ultimoPagoRealizado, setUltimoPagoRealizado] = useState(null);
@@ -69,7 +69,7 @@ const Pedidos = () => {
         direccion_cliente_db: '',
         metal: '',
         tipo_producto: '',
-        forma_pago: 'Efectivo',
+        forma_pago: METODO_PAGO_DEFAULT,
 
         // LÓGICA DE ENVÍOS
         requiere_envio: false,
@@ -87,6 +87,8 @@ const Pedidos = () => {
     const [calculos, setCalculos] = useState({ precio_total_sin_igv: 0, monto_igv: 0, precio_total: 0, monto_saldo: 0, cancelado: false });
 
     const [activeTab, setActiveTab] = useState('pendientes');
+    const [expandidos, setExpandidos] = useState([]);
+    const [menuPedido, setMenuPedido] = useState(null);
     const [tiposDisponibles, setTiposDisponibles] = useState([]);
 
     // <-- ESTADO NUEVO PARA METALES DESDE BD
@@ -124,6 +126,9 @@ const Pedidos = () => {
             .then(rows => setMetalesList(rows.map(r => r.nombre)))
             .catch(err => console.error("Error al cargar metales:", err));
     }, []);
+
+    // La selección es por pestaña: al cambiar, no arrastrar pedidos de otra vista.
+    useEffect(() => { setSeleccionados([]); setExpandidos([]); }, [activeTab]);
 
     const loadTipos = async () => {
         try {
@@ -264,6 +269,7 @@ const Pedidos = () => {
     const handleEdit = (pedido) => {
         if (pedido.estado_pedido === 'entregado') { toast.error('No se puede editar un pedido entregado'); return; }
         setEditingId(pedido.id_pedido);
+        setPedidoOriginal(pedido);
 
         let mappedTipoEnvio = 'destino';
         if (pedido.requiere_envio) {
@@ -278,7 +284,7 @@ const Pedidos = () => {
             direccion_entrega: pedido.direccion_entrega || '',
             metal: pedido.metal || 'Plata',
             tipo_producto: pedido.tipo_producto || 'Anillo',
-            forma_pago: pedido.forma_pago || 'Efectivo',
+            forma_pago: pedido.forma_pago || METODO_PAGO_DEFAULT,
             requiere_envio: !!pedido.requiere_envio,
             tipo_envio: mappedTipoEnvio,
             costo_envio: pedido.envio_cobrado_al_cliente || '',
@@ -301,19 +307,45 @@ const Pedidos = () => {
 
     const handleDelete = async (id) => {
         const pedidoObj = pedidos.find(p => p.id_pedido === id);
-        if (pedidoObj && pedidoObj.pagos && pedidoObj.pagos.length > 0) {
-            toast.error('Tiene pagos registrados. No se puede eliminar.');
+        if (!pedidoObj) { toast.error('Pedido no encontrado.'); return; }
+
+        if (pedidoObj.estado_pedido === 'entregado') {
+            toast.error('No se puede eliminar un pedido entregado.');
             return;
         }
 
+        if (pedidoObj.cancelado) {
+            toast.error('El pedido está totalmente pagado y registrado en ventas. No se puede eliminar.');
+            return;
+        }
+
+        const pagos = pedidoObj.pagos || [];
+        if (pagos.length > 1) {
+            toast.error('El pedido tiene abonos registrados. No se puede eliminar para conservar el historial de ingresos.');
+            return;
+        }
+
+        const estadoProduccion = (pedidoObj.estado_produccion || 'no_iniciado').trim().toLowerCase();
+        const produccionIniciada = pedidoObj.en_produccion ||
+            (estadoProduccion !== 'no_iniciado' && estadoProduccion !== 'pendiente');
+        if (produccionIniciada) {
+            toast.error('El pedido ya tiene producción registrada. Elimina la producción antes de borrar el pedido.');
+            return;
+        }
+
+        const totalPagado = pagos.reduce((acc, p) => acc + (parseFloat(p.monto) || 0), 0);
+        const mensaje = pagos.length > 0
+            ? `¿Eliminar el pedido #${String(id).padStart(4, '0')}? También se eliminará el adelanto registrado de S/ ${totalPagado.toFixed(2)}. Esta acción no se puede deshacer.`
+            : '¿Estás seguro? Esta acción no se puede deshacer.';
+
         setConfirmModal({
-            isOpen: true, title: 'Eliminar Pedido', message: '¿Estás seguro? Esta acción no se puede deshacer.',
+            isOpen: true, title: 'Eliminar Pedido', message: mensaje,
             icon: <FaTrash />, confirmText: 'Sí, eliminar', confirmColor: 'red',
             onConfirm: async () => {
                 try {
                     await ventasDB.deleteByPedidoId(id);
                     await pedidosDB.delete(id);
-                    toast.success('Pedido y venta asociada eliminados');
+                    toast.success('Pedido y registros asociados eliminados');
                     fetchPedidos();
                 } catch (error) { toast.error('Error al eliminar: ' + error.message); }
             }
@@ -334,14 +366,44 @@ const Pedidos = () => {
         });
     };
 
+    const handleEntregarSeleccionados = () => {
+        const lista = pedidos.filter(p => seleccionados.includes(p.id_pedido) && p.estado_produccion === 'terminado' && p.estado_pedido !== 'entregado');
+        if (lista.length === 0) { toast.error('Selecciona pedidos listos para entregar.'); return; }
+
+        const conDeuda = lista.filter(p => Number(p.monto_saldo) > TOLERANCIA_SALDO);
+        const deuda = conDeuda.reduce((acc, p) => acc + Number(p.monto_saldo), 0);
+
+        setConfirmModal({
+            isOpen: true, title: 'Entregar pedidos',
+            message: `¿Entregar ${lista.length} pedido${lista.length === 1 ? '' : 's'}?${conDeuda.length ? ` ${conDeuda.length} con deuda pendiente de S/ ${deuda.toFixed(2)} (se podrá cobrar en Entregados).` : ''}`,
+            icon: <FaCar className="text-blue-500" />, confirmText: 'Entregar', confirmColor: 'blue',
+            onConfirm: async () => {
+                setLoading(true);
+                const fechaEntrega = new Date().toISOString();
+                const fallidos = [];
+                for (const p of lista) {
+                    try { await pedidosDB.updateEstadoPedido(p.id_pedido, 'entregado', fechaEntrega); }
+                    catch { fallidos.push(p.id_pedido); }
+                }
+                setSeleccionados(fallidos);
+                await fetchPedidos();
+                setLoading(false);
+                const ok = lista.length - fallidos.length;
+                if (ok > 0) toast.success(`${ok} pedido${ok === 1 ? '' : 's'} entregado${ok === 1 ? '' : 's'}`);
+                if (fallidos.length > 0) toast.error(`${fallidos.length} no se pudo entregar.`);
+            }
+        });
+    };
+
     const resetForm = () => {
         setFormData({
             nombre_cliente: '', telefono: '', dni_ruc: '', direccion_entrega: '', metal: '', tipo_producto: '',
-            forma_pago: 'Efectivo', requiere_envio: false, tipo_envio: 'destino', costo_envio: '', monto_a_cuenta: '',
+            forma_pago: METODO_PAGO_DEFAULT, requiere_envio: false, tipo_envio: 'destino', costo_envio: '', monto_a_cuenta: '',
             incluye_igv: false, estado_pedido: 'aceptado', estado_produccion: 'no_iniciado', direccion_cliente_db: ''
         });
         setProductoActual({ nombre_producto: '', cantidad: '1', precio_unitario: '', metal: '', tipo_producto: '' });
         setListaProductos([]); setEditingId(null);
+        setPedidoOriginal(null);
         setClienteSeleccionado(false);
         setNombreBusqueda('');
     };
@@ -356,6 +418,24 @@ const Pedidos = () => {
         if (adelanto < 0) { toast.error("El adelanto no puede ser negativo."); return; }
         if (adelanto > calculos.precio_total + TOLERANCIA_SALDO) {
             toast.error(`El adelanto (S/ ${adelanto.toFixed(2)}) no puede superar el total (S/ ${calculos.precio_total.toFixed(2)}).`);
+            return;
+        }
+
+        const pedidoEditado = editingId
+            ? (pedidoOriginal || pedidos.find(p => p.id_pedido === editingId))
+            : null;
+        if (editingId && !pedidoEditado) {
+            toast.error('No se pudo cargar el pedido original. Recarga la página e inténtalo de nuevo.');
+            return;
+        }
+        const pagosPedidoEditado = pedidoEditado?.pagos || [];
+        const puedeCorregirAdelanto = !editingId || Boolean(
+            pedidoEditado && !pedidoEditado.cancelado && pagosPedidoEditado.length <= 1
+        );
+        const adelantoAnterior = pedidoEditado ? (parseFloat(pedidoEditado.monto_a_cuenta) || 0) : 0;
+
+        if (editingId && !puedeCorregirAdelanto && Math.abs(adelanto - adelantoAnterior) > 0.001) {
+            toast.error('No se puede modificar el adelanto: el pedido ya tiene abonos registrados o está totalmente pagado.');
             return;
         }
 
@@ -420,6 +500,39 @@ const Pedidos = () => {
                 await pedidosDB.update(editingId, pedidoData);
                 await pedidosDB.deleteDetalles(editingId);
                 await pedidosDB.createDetalles(editingId, listaProductos);
+
+                // Sincronizar el pago inicial con el adelanto corregido.
+                // Solo se permite cuando hay 0 o 1 pago y el pedido no está totalmente pagado.
+                if (puedeCorregirAdelanto) {
+                    const pagoActual = pagosPedidoEditado[0];
+                    const nuevoMonto = pedidoData.monto_a_cuenta;
+                    const nuevoMetodo = formData.forma_pago || pagoActual?.metodo_pago || METODO_PAGO_DEFAULT;
+
+                    if (nuevoMonto <= 0) {
+                        if (pagoActual) {
+                            await pedidosDB.deletePago(pagoActual.id, editingId);
+                        }
+                    } else if (pagoActual) {
+                        const montoPagoActual = parseFloat(pagoActual.monto) || 0;
+                        const cambioMonto = Math.abs(montoPagoActual - nuevoMonto) > 0.001;
+                        const cambioMetodo = (pagoActual.metodo_pago || '') !== nuevoMetodo;
+                        if (cambioMonto || cambioMetodo) {
+                            await pedidosDB.updatePago(pagoActual.id, editingId, {
+                                monto: nuevoMonto,
+                                metodo_pago: nuevoMetodo
+                            });
+                        }
+                    } else {
+                        await pedidosDB.createPago({
+                            id_pedido: editingId,
+                            monto: nuevoMonto,
+                            fecha_pago: getLocalDate(),
+                            metodo_pago: nuevoMetodo,
+                            referencia: ''
+                        });
+                    }
+                }
+
                 toast.success('Pedido actualizado');
             } else {
                 const pedido = await pedidosDB.create(pedidoData);
@@ -497,23 +610,38 @@ const Pedidos = () => {
         const estadoProd = (p.estado_produccion || 'no_iniciado').trim().toLowerCase();
         const estadoPed = (p.estado_pedido || 'aceptado').trim().toLowerCase();
         if (activeTab === 'pendientes') {
-            const isNoIniciado = estadoProd === 'no_iniciado' || estadoProd === 'pendiente' || !estadoProd;
             if (estadoPed === 'entregado' || estadoPed === 'cancelado') return false;
-            return isNoIniciado || p.tiene_productos_pendientes;
-        } else if (activeTab === 'produccion') {
-            const isEnProceso = estadoProd === 'en_proceso' || estadoProd === 'en proceso' || estadoProd === 'en_produccion';
-            return isEnProceso && estadoPed !== 'entregado';
+            // Incluye pedidos sin iniciar y pedidos que ya están en producción.
+            // Solo salen de esta pestaña cuando la producción termina (pasan a Listos).
+            return estadoProd !== 'terminado';
         } else if (activeTab === 'terminados') {
             return estadoProd === 'terminado' && estadoPed !== 'entregado';
         }
         return true;
     });
 
+    // El adelanto se puede corregir mientras no haya abonos adicionales
+    // y el pedido no esté totalmente pagado (ya tendría venta asociada).
+    const pedidoEnEdicion = editingId
+        ? (pedidoOriginal || pedidos.find(p => p.id_pedido === editingId))
+        : null;
+    const puedeEditarAdelanto = !pedidoEnEdicion || (
+        !pedidoEnEdicion.cancelado && (pedidoEnEdicion.pagos?.length || 0) <= 1
+    );
+
+    const deudaSeleccionada = pedidos
+        .filter(p => seleccionados.includes(p.id_pedido) && Number(p.monto_saldo) > TOLERANCIA_SALDO)
+        .reduce((acc, p) => acc + Number(p.monto_saldo), 0);
+
     // ========================================
     // CIERRE HISTÓRICO / EN LOTE
     // ========================================
     const toggleSeleccion = (id) => {
         setSeleccionados(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    };
+
+    const toggleExpandido = (id) => {
+        setExpandidos(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
     };
 
     const toggleSeleccionarTodos = () => {
@@ -545,8 +673,77 @@ const Pedidos = () => {
         setSeleccionados([]);
     };
 
+    // ── Estado y acciones de cada pedido ──────────────────────
+    const estaEnProduccion = (pedido) => (pedido.estado_produccion || '').trim().toLowerCase() === 'en_proceso';
+
+    const tieneSaldoPendiente = (pedido) => !pedido.cancelado && Number(pedido.monto_saldo) > TOLERANCIA_SALDO;
+
+    const estadoProduccionTexto = (pedido) => {
+        if (pedido.estado_produccion === 'terminado') return 'Listo';
+        if (!estaEnProduccion(pedido)) return 'Pendiente';
+        return pedido.tiene_productos_pendientes ? 'En producción (parcial)' : 'En producción';
+    };
+
+    const accionPrincipal = (pedido) => {
+        if (activeTab === 'terminados') {
+            if (tieneSaldoPendiente(pedido)) {
+                return { label: 'Cobrar', Icon: FaMoneyBillWave, btnClass: 'bg-emerald-600 hover:bg-emerald-700', compact: true, onClick: () => handleOpenPayModal(pedido) };
+            }
+            return { label: 'Entregar', Icon: FaCar, btnClass: 'bg-blue-600 hover:bg-blue-700', onClick: () => handleEntregar(pedido) };
+        }
+
+        if (tieneSaldoPendiente(pedido)) {
+            return { label: 'Cobrar', Icon: FaMoneyBillWave, btnClass: 'bg-emerald-600 hover:bg-emerald-700', compact: true, onClick: () => handleOpenPayModal(pedido) };
+        }
+        if (estaEnProduccion(pedido) && !pedido.tiene_productos_pendientes) {
+            return { label: 'Ver', Icon: FaEye, btnClass: 'bg-slate-600 hover:bg-slate-700', onClick: () => handlePrint(pedido) };
+        }
+        const continuar = estaEnProduccion(pedido) && pedido.tiene_productos_pendientes;
+        return {
+            label: continuar ? 'Continuar' : 'Producción',
+            Icon: FaHammer,
+            btnClass: 'bg-purple-600 hover:bg-purple-700',
+            onClick: () => handleCrearProduccion(pedido)
+        };
+    };
+
+    const accionesSecundarias = (pedido) => {
+        const acciones = [];
+        const saldo = tieneSaldoPendiente(pedido);
+        const enProd = estaEnProduccion(pedido);
+        const faltan = pedido.tiene_productos_pendientes;
+
+        if (activeTab === 'terminados') {
+            acciones.push({ label: 'Ver nota', Icon: FaEye, onClick: () => handlePrint(pedido) });
+            if (saldo) {
+                acciones.push({ label: 'Entregar pedido', Icon: FaCar, onClick: () => handleEntregar(pedido) });
+            }
+            acciones.push({ label: 'Cerrar pedido histórico', Icon: FaCheckCircle, onClick: () => handleCerrarFila(pedido) });
+            return acciones;
+        }
+
+        if (saldo) {
+            if (!enProd || faltan) {
+                acciones.push({
+                    label: enProd && faltan ? 'Continuar producción' : 'Registrar producción',
+                    Icon: FaHammer,
+                    onClick: () => handleCrearProduccion(pedido)
+                });
+            }
+            acciones.push({ label: 'Ver nota', Icon: FaEye, onClick: () => handlePrint(pedido) });
+        } else if (!(enProd && !faltan)) {
+            acciones.push({ label: 'Ver nota', Icon: FaEye, onClick: () => handlePrint(pedido) });
+        }
+
+        acciones.push({ label: 'Editar pedido', Icon: FaEdit, onClick: () => handleEdit(pedido) });
+        acciones.push({ label: 'Cerrar pedido histórico', Icon: FaCheckCircle, onClick: () => handleCerrarFila(pedido) });
+        acciones.push({ label: 'Eliminar pedido', Icon: FaTrash, danger: true, onClick: () => handleDelete(pedido.id_pedido) });
+
+        return acciones;
+    };
+
     return (
-        <div className={`container mx-auto p-3 md:p-6 bg-gray-50 min-h-screen font-sans ${modoHistorico && activeTab === 'pendientes' ? 'pb-44' : 'pb-20'}`}>
+        <div className={`container mx-auto p-3 md:p-6 bg-gray-50 min-h-screen font-sans ${(modoHistorico && activeTab === 'pendientes') || (activeTab === 'terminados' && seleccionados.length > 0) ? 'pb-44' : 'pb-20'}`}>
 
             <div className="mb-4">
                 <Link to="/inventario-home" className="flex items-center text-gray-500 hover:text-gray-800 transition-colors w-fit text-sm font-medium">
@@ -764,18 +961,18 @@ const Pedidos = () => {
                     {/* ========================================
                         SECCIÓN FINANZAS / PAGO
                     ======================================== */}
-                    <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-gray-200 space-y-4">
-                        <div className="border-b border-gray-100 pb-3">
-                            <label className="text-sm font-bold text-blue-800 uppercase tracking-widest text-[11px] flex items-center gap-2">
-                                <FaMoneyBillWave className="text-blue-500" /> Resumen y Pago
+                    <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-gray-200 space-y-3">
+                        <div className="border-b border-gray-100 pb-2">
+                            <label className="text-[10px] font-bold text-gray-800 uppercase tracking-widest flex items-center gap-2">
+                                <FaMoneyBillWave className="text-gray-700" /> Resumen y Pago
                             </label>
                         </div>
 
                         {/* Desglose */}
-                        <div className="space-y-2 text-xs text-gray-600 font-medium px-1">
+                        <div className="space-y-2 text-[11px] text-gray-600 font-medium px-1">
                             <div className="flex justify-between">
                                 <span>Subtotal Joyas</span>
-                                <span className="font-semibold text-gray-800">S/ {calculos.precio_total_sin_igv.toFixed(2)}</span>
+                                <span className="text-base font-semibold text-gray-800">S/ {calculos.precio_total_sin_igv.toFixed(2)}</span>
                             </div>
 
                             {formData.requiere_envio && formData.tipo_envio === 'cobro' && parseFloat(formData.costo_envio) > 0 && (
@@ -793,19 +990,19 @@ const Pedidos = () => {
 
                             <div className="flex justify-between items-end pt-3 border-t border-dashed border-gray-200 mt-2">
                                 <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Total Pedido</span>
-                                <span className="text-xl font-black text-blue-700">S/ {calculos.precio_total.toFixed(2)}</span>
+                                <span className="text-base font-black text-gray-900">S/ {calculos.precio_total.toFixed(2)}</span>
                             </div>
                         </div>
 
                         {/* Fila de Método de pago y Adelanto */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div className="bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
-                                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Método de pago</label>
+                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Método de pago</label>
                                 <select
                                     name="forma_pago"
                                     value={formData.forma_pago}
                                     onChange={handleChange}
-                                    className="w-full bg-transparent text-sm font-bold text-gray-800 border-none focus:ring-0 p-0 cursor-pointer"
+                                    className="w-full h-8 bg-transparent text-sm font-bold text-gray-800 border-none focus:ring-0 p-0 cursor-pointer"
                                 >
                                     {METODOS_PAGO.map(m => (
                                         <option key={m} value={m}>{m}</option>
@@ -814,32 +1011,34 @@ const Pedidos = () => {
                             </div>
 
                             <div className="bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
-                                <div className="flex justify-between items-center mb-1">
-                                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Adelanto S/</label>
-                                    {editingId && (
-                                        <span className="text-[9px] text-amber-600 font-semibold">Solo lectura</span>
+                                <div className="flex justify-between items-center mb-2 gap-2">
+                                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Adelanto o cancelación</label>
+                                    {editingId && puedeEditarAdelanto && (
+                                        <span className="text-xs text-emerald-600 font-semibold whitespace-nowrap">Editable</span>
+                                    )}
+                                    {editingId && !puedeEditarAdelanto && (
+                                        <span className="text-xs text-amber-600 font-semibold whitespace-nowrap">Solo lectura</span>
                                     )}
                                 </div>
-                                <div className="relative flex items-center">
-                                    <span className="text-gray-400 text-sm font-bold mr-1">S/</span>
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.01"
-                                        name="monto_a_cuenta"
-                                        value={formData.monto_a_cuenta}
-                                        onChange={handleChange}
-                                        readOnly={!!editingId}
-                                        className={`w-full bg-transparent text-right text-lg font-black border-none focus:ring-0 p-0 ${editingId ? 'text-gray-500 cursor-not-allowed' : 'text-green-600 placeholder:text-gray-300'}`}
-                                        placeholder="0.00"
-                                    />
-                                </div>
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.01"
+                                    name="monto_a_cuenta"
+                                    value={formData.monto_a_cuenta}
+                                    onChange={handleChange}
+                                    readOnly={!puedeEditarAdelanto}
+                                    className={`w-full h-8 bg-transparent text-right text-base font-black border-none focus:ring-0 p-0 ${!puedeEditarAdelanto ? 'text-gray-500 cursor-not-allowed' : 'text-green-600 placeholder:text-gray-300'}`}
+                                    placeholder="0.00"
+                                />
                             </div>
                         </div>
 
                         {editingId && (
                             <p className="text-[11px] text-gray-500 italic px-1">
-                                ℹ️ Para registrar pagos adicionales o abonos al saldo pendiente, usa el botón de pago en la lista de pedidos.
+                                {puedeEditarAdelanto
+                                    ? 'ℹ️ Puedes corregir el adelanto inicial; también se actualizará el pago registrado.'
+                                    : 'ℹ️ Este pedido ya tiene abonos registrados o está totalmente pagado. Usa el botón de pago en la lista para registrar nuevos abonos.'}
                             </p>
                         )}
 
@@ -847,7 +1046,7 @@ const Pedidos = () => {
                         {!calculos.cancelado ? (
                             <div className="flex justify-between items-center bg-red-50 rounded-lg p-3 border border-red-100">
                                 <span className="text-[11px] font-bold text-red-600 uppercase tracking-widest">Saldo Pendiente</span>
-                                <span className="text-sm font-black text-red-600">S/ {calculos.monto_saldo.toFixed(2)}</span>
+                                <span className="text-base font-black text-red-600">S/ {calculos.monto_saldo.toFixed(2)}</span>
                             </div>
                         ) : (
                             <div className="flex justify-center items-center bg-green-50 rounded-lg p-3 border border-green-200 text-green-700 gap-2 shadow-sm">
@@ -878,8 +1077,7 @@ const Pedidos = () => {
                 {
                     (() => {
                         const counts = {
-                            pendientes: pedidos.filter(p => p.estado_pedido !== 'entregado' && p.estado_pedido !== 'cancelado' && (p.estado_produccion === 'no_iniciado' || p.tiene_productos_pendientes)).length,
-                            produccion: pedidos.filter(p => p.estado_produccion === 'en_proceso' && p.estado_pedido !== 'entregado').length,
+                            pendientes: pedidos.filter(p => p.estado_pedido !== 'entregado' && p.estado_pedido !== 'cancelado' && p.estado_produccion !== 'terminado').length,
                             terminados: pedidos.filter(p => p.estado_produccion === 'terminado' && p.estado_pedido !== 'entregado').length
                         };
 
@@ -893,24 +1091,9 @@ const Pedidos = () => {
                                             : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                                             }`}
                                     >
-                                        <span className="text-xl">📋</span>
                                         <span>Pendientes</span>
                                         <span className={`ml-1 py-0.5 px-2.5 rounded-full text-xs font-bold ${activeTab === 'pendientes' ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-600'}`}>
                                             {counts.pendientes}
-                                        </span>
-                                    </button>
-
-                                    <button
-                                        onClick={() => setActiveTab('produccion')}
-                                        className={`whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors flex items-center gap-2 ${activeTab === 'produccion'
-                                            ? 'border-indigo-500 text-indigo-600'
-                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                                            }`}
-                                    >
-                                        <span className="text-xl">⚒️</span>
-                                        <span>Producción</span>
-                                        <span className={`ml-1 py-0.5 px-2.5 rounded-full text-xs font-bold ${activeTab === 'produccion' ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-600'}`}>
-                                            {counts.produccion}
                                         </span>
                                     </button>
 
@@ -921,12 +1104,12 @@ const Pedidos = () => {
                                             : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                                             }`}
                                     >
-                                        <span className="text-xl">✅</span>
                                         <span>Listos</span>
                                         <span className={`ml-1 py-0.5 px-2.5 rounded-full text-xs font-bold ${activeTab === 'terminados' ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
                                             {counts.terminados}
                                         </span>
                                     </button>
+
                                 </nav>
                             </div>
                         );
@@ -952,16 +1135,14 @@ const Pedidos = () => {
                             </button>
                         </div>
                     )}
-                    {activeTab === 'produccion' && (
-                        <div className="p-3 rounded-lg flex justify-between md:justify-center items-center text-sm border border-gray-200">
-                            <span className="text-gray-700 font-semibold uppercase tracking-wide">PEDIDOS EN PRODUCCIÓN</span>
-                            <span className="font-bold text-2xl text-gray-900 ml-4">{filteredPedidos.length}</span>
-                        </div>
-                    )}
                     {activeTab === 'terminados' && (
                         <div className="p-3 rounded-lg flex justify-between md:justify-center items-center text-sm border border-gray-200">
-                            <span className="text-gray-700 font-semibold uppercase tracking-wide">PEDIDOS LISTOS PARA ENTREGA</span>
-                            <span className="font-bold text-2xl text-gray-900 ml-4">{filteredPedidos.length}</span>
+                            <span className="text-gray-700 font-semibold uppercase tracking-wide">
+                                PEDIDOS LISTOS PARA ENTREGA
+                            </span>
+                            <span className="font-bold text-2xl text-gray-900 ml-4">
+                                {filteredPedidos.length}
+                            </span>
                         </div>
                     )}
                 </div>
@@ -972,16 +1153,15 @@ const Pedidos = () => {
                             <tr>
                                 {activeTab === 'terminados' ? (
                                     <>
-                                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Fecha</th>
-                                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Cliente</th>
-                                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-1/4">Producto</th>
-                                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Producción</th>
-                                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Pago</th>
-                                        <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Saldo</th>
-                                        <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Acciones</th>
-                                    </>
-                                ) : activeTab === 'produccion' ? (
-                                    <>
+                                        <th className="px-3 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider w-10">
+                                            <input
+                                                type="checkbox"
+                                                checked={filteredPedidos.length > 0 && filteredPedidos.every(p => seleccionados.includes(p.id_pedido))}
+                                                onChange={toggleSeleccionarTodos}
+                                                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                                title="Seleccionar todos"
+                                            />
+                                        </th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Fecha</th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Cliente</th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-1/4">Producto</th>
@@ -1005,11 +1185,11 @@ const Pedidos = () => {
                                         )}
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Fecha</th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Cliente</th>
-                                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-1/2 md:w-2/5">Producto</th>
+                                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-24 md:w-28">Producto</th>
                                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Total</th>
-                                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Producción</th>
                                         <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Pago</th>
                                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Saldo</th>
+                                        <th className="hidden md:table-cell px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Producción</th>
                                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Acciones</th>
                                     </>
                                 )}
@@ -1021,10 +1201,26 @@ const Pedidos = () => {
                                     <td colSpan={modoHistorico && activeTab === 'pendientes' ? 9 : 8} className="px-6 py-4 text-center text-gray-500 font-medium italic">No hay pedidos activos en esta categoría.</td>
                                 </tr>
                             ) : (
-                                filteredPedidos.map((pedido) => (
-                                    <tr key={pedido.id_pedido} className="hover:bg-gray-50/50 transition-colors group">
+                                filteredPedidos.map((pedido) => {
+                                    const principal = accionPrincipal(pedido);
+                                    const enProduccion = estaEnProduccion(pedido);
+                                    const totalPiezas = pedido.detalles_pedido?.reduce(
+                                        (acc, d) => acc + (parseInt(d.cantidad) || 0),
+                                        0
+                                    ) || 0;
+                                    return (
+                                    <React.Fragment key={pedido.id_pedido}>
+                                    <tr className="hover:bg-gray-50/50 transition-colors group">
                                         {activeTab === 'terminados' ? (
                                             <>
+                                                <td className="px-3 py-4 whitespace-nowrap text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={seleccionados.includes(pedido.id_pedido)}
+                                                        onChange={() => toggleSeleccion(pedido.id_pedido)}
+                                                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                                    />
+                                                </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">{formatLocalDate(pedido.fecha_pedido)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                                     <span>{pedido.nombre_cliente}</span>
@@ -1039,83 +1235,32 @@ const Pedidos = () => {
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-center">
-                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">● Listo</span>
-                                                </td>
-                                                <td className="px-4 py-4 whitespace-nowrap text-center"><EstadoPagoBadge pedido={pedido} /></td>
-                                                <td className={`px-4 py-4 whitespace-nowrap text-sm font-bold text-right ${pedido.monto_saldo > 0 ? 'text-red-600' : 'text-green-600'}`}>S/ {pedido.monto_saldo.toFixed(2)}</td>
-                                                <td className="px-4 py-4 whitespace-nowrap text-right">
-                                                    <div className="flex justify-center md:justify-end gap-3 md:gap-4">
-                                                        <Tooltip text="Cerrar pedido (histórico)">
-                                                            <button onClick={() => handleCerrarFila(pedido)} className="text-emerald-600 hover:text-emerald-800 transition-colors">
-                                                                <FaCheckCircle className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        {!pedido.cancelado && Number(pedido.monto_saldo) > TOLERANCIA_SALDO && (
-                                                            <Tooltip text="Cobrar saldo">
-                                                                <button onClick={() => handleOpenPayModal(pedido)} className="text-green-600 hover:text-green-800 transition-colors">
-                                                                    <FaMoneyBillWave className="h-6 w-6" />
-                                                                </button>
-                                                            </Tooltip>
-                                                        )}
-                                                        <Tooltip text="Ver Nota">
-                                                            <button onClick={() => handlePrint(pedido)} className="text-gray-500 hover:text-gray-800 transition-colors">
-                                                                <FaEye className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        <Tooltip text="Entregar pedido">
-                                                            <button onClick={() => handleEntregar(pedido)} className="text-blue-600 hover:text-blue-800 transition-colors">
-                                                                <FaCar className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                    </div>
-                                                </td>
-                                            </>
-                                        ) : activeTab === 'produccion' ? (
-                                            <>
-                                                <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">{formatLocalDate(pedido.fecha_pedido)}</td>
-                                                <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                                    <span>{pedido.nombre_cliente}</span>
-                                                </td>
-                                                <td className="px-4 py-4 text-sm text-gray-600">
-                                                    <div className="space-y-1">
-                                                        {pedido.detalles_pedido?.map((d, idx) => (
-                                                            <div key={idx} className="text-xs border-b last:border-0 border-gray-100 pb-1 last:pb-0">
-                                                                <span className="font-normal text-gray-800">{d.tipo_producto} - {d.metal} x{d.cantidad}</span>
-                                                            </div>
-                                                        )) || '-'}
-                                                    </div>
+                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                        ● Listo
+                                                    </span>
                                                 </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-center">
-                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">● En Proceso</span>
+                                                    <EstadoPagoBadge pedido={pedido} />
                                                 </td>
-                                                <td className="px-4 py-4 whitespace-nowrap text-center"><EstadoPagoBadge pedido={pedido} /></td>
                                                 <td className={`px-4 py-4 whitespace-nowrap text-sm font-bold text-right ${pedido.monto_saldo > 0 ? 'text-red-600' : 'text-green-600'}`}>S/ {pedido.monto_saldo.toFixed(2)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-right">
-                                                    <div className="flex justify-center md:justify-end gap-3 md:gap-4">
-                                                        <Tooltip text="Cerrar pedido (histórico)">
-                                                            <button onClick={() => handleCerrarFila(pedido)} className="text-emerald-600 hover:text-emerald-800 transition-colors">
-                                                                <FaCheckCircle className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        {!pedido.cancelado && Number(pedido.monto_saldo) > TOLERANCIA_SALDO && (
-                                                            <Tooltip text="Cobrar saldo">
-                                                                <button onClick={() => handleOpenPayModal(pedido)} className="text-green-600 hover:text-green-800 transition-colors">
-                                                                    <FaMoneyBillWave className="h-6 w-6" />
-                                                                </button>
-                                                            </Tooltip>
-                                                        )}
-                                                        {pedido.tiene_productos_pendientes && (
-                                                            <Tooltip text="Continuar producción (items faltantes)">
-                                                                <button onClick={() => handleCrearProduccion(pedido)} className="text-purple-600 hover:text-purple-900 transition-colors">
-                                                                    <FaHammer className="h-6 w-6" />
-                                                                </button>
-                                                            </Tooltip>
-                                                        )}
-                                                        <Tooltip text="Ver Nota">
-                                                            <button onClick={() => handlePrint(pedido)} className="text-gray-500 hover:text-gray-800 transition-colors">
-                                                                <FaEye className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
+                                                    <div className="flex items-center justify-end gap-1.5">
+                                                        <button
+                                                            onClick={principal.onClick}
+                                                            className={`inline-flex items-center gap-1 rounded-lg font-bold text-white transition-colors ${principal.compact ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1'} ${principal.btnClass}`}
+                                                            title={principal.label}
+                                                        >
+                                                            <principal.Icon size={principal.compact ? 10 : 11} />
+                                                            {principal.label}
+                                                        </button>
+                                                        <button
+                                                            onClick={() => setMenuPedido(pedido)}
+                                                            className="inline-flex items-center gap-0.5 h-6 px-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 text-[10px] font-bold"
+                                                            title="Más acciones"
+                                                            aria-label="Más acciones"
+                                                        >
+                                                            ⋮ Más
+                                                        </button>
                                                     </div>
                                                 </td>
                                             </>
@@ -1134,68 +1279,99 @@ const Pedidos = () => {
                                                 <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">{formatLocalDate(pedido.fecha_pedido)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                                     <span>{pedido.nombre_cliente}</span>
+                                                    <span className={`md:hidden mt-1 flex w-fit items-center px-2 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap ${enProduccion ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'}`}>
+                                                        ● {estadoProduccionTexto(pedido)}
+                                                    </span>
                                                 </td>
                                                 <td className="px-4 py-4 text-sm text-gray-600">
-                                                    <div className="space-y-1">
-                                                        {pedido.detalles_pedido?.map((d, idx) => (
-                                                            <div key={idx} className="text-xs border-b last:border-0 border-gray-100 pb-1 last:pb-0">
-                                                                <span className="font-normal text-gray-800">{d.tipo_producto} - {d.metal} x{d.cantidad}</span>
+                                                    {(() => {
+                                                        const pendientes = pedido.detalles_pendientes || [];
+                                                        const piezasPendientes = pendientes.reduce((acc, d) => acc + (parseInt(d.cantidad) || 0), 0);
+                                                        const abierto = expandidos.includes(pedido.id_pedido);
+                                                        return (
+                                                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                                                <span>{totalPiezas > 0 ? `${totalPiezas} ${totalPiezas === 1 ? 'pieza' : 'piezas'}` : '-'}</span>
+                                                                {pendientes.length > 0 && (
+                                                                    <>
+                                                                        <span className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                                                                            {piezasPendientes} pend.
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => toggleExpandido(pedido.id_pedido)}
+                                                                            className="text-gray-400 hover:text-gray-700 p-0.5"
+                                                                            title={abierto ? 'Ocultar productos pendientes' : 'Ver productos pendientes'}
+                                                                            aria-label={abierto ? 'Ocultar productos pendientes' : 'Ver productos pendientes'}
+                                                                        >
+                                                                            <FaChevronRight size={10} className={`transition-transform ${abierto ? 'rotate-90' : ''}`} />
+                                                                        </button>
+                                                                    </>
+                                                                )}
                                                             </div>
-                                                        )) || '-'}
-                                                    </div>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">S/ {pedido.precio_total?.toFixed(2)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-center">
-                                                    {pedido.estado_produccion === 'en_proceso' ? (
-                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700">
-                                                            ● Ini. Parcial
+                                                    <span className={`text-sm font-bold ${Number(pedido.monto_a_cuenta) > 0 ? 'text-green-700' : 'text-gray-400'}`}>
+                                                        S/ {Number(pedido.monto_a_cuenta || 0).toFixed(2)}
+                                                    </span>
+                                                </td>
+                                                <td className={`px-4 py-4 whitespace-nowrap text-sm font-bold text-right ${pedido.monto_saldo > 0 ? 'text-red-600' : 'text-green-600'}`}>S/ {pedido.monto_saldo.toFixed(2)}</td>
+                                                <td className="hidden md:table-cell px-4 py-4 whitespace-nowrap text-center">
+                                                    {enProduccion ? (
+                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 whitespace-nowrap">
+                                                            ● {estadoProduccionTexto(pedido)}
                                                         </span>
                                                     ) : (
                                                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">● Pendiente</span>
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-4 whitespace-nowrap text-center"><EstadoPagoBadge pedido={pedido} /></td>
-                                                <td className={`px-4 py-4 whitespace-nowrap text-sm font-bold text-right ${pedido.monto_saldo > 0 ? 'text-red-600' : 'text-green-600'}`}>S/ {pedido.monto_saldo.toFixed(2)}</td>
                                                 <td className="px-4 py-4 whitespace-nowrap text-right">
-                                                    <div className="flex justify-center md:justify-end gap-3 md:gap-4">
-                                                        <Tooltip text="Cerrar pedido (histórico)">
-                                                            <button onClick={() => handleCerrarFila(pedido)} className="text-emerald-600 hover:text-emerald-800 transition-colors">
-                                                                <FaCheckCircle className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        {!pedido.cancelado && Number(pedido.monto_saldo) > TOLERANCIA_SALDO && (
-                                                            <Tooltip text="Cobrar saldo">
-                                                                <button onClick={() => handleOpenPayModal(pedido)} className="text-green-600 hover:text-green-800 transition-colors">
-                                                                    <FaMoneyBillWave className="h-6 w-6" />
-                                                                </button>
-                                                            </Tooltip>
-                                                        )}
-                                                        <Tooltip text="Registrar producción">
-                                                            <button onClick={() => handleCrearProduccion(pedido)} className="text-purple-600 hover:text-purple-900 transition-colors">
-                                                                <FaHammer className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        <Tooltip text="Ver Nota">
-                                                            <button onClick={() => handlePrint(pedido)} className="text-gray-500 hover:text-gray-800 transition-colors">
-                                                                <FaEye className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        <Tooltip text="Editar">
-                                                            <button onClick={() => handleEdit(pedido)} className="text-amber-500 hover:text-amber-800 transition-colors">
-                                                                <FaEdit className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
-                                                        <Tooltip text="Eliminar">
-                                                            <button onClick={() => handleDelete(pedido.id_pedido)} className="text-red-500 hover:text-red-800 transition-colors">
-                                                                <FaTrash className="h-6 w-6" />
-                                                            </button>
-                                                        </Tooltip>
+                                                    <div className="flex items-center justify-end gap-1.5">
+                                                        <button
+                                                            onClick={principal.onClick}
+                                                            className={`inline-flex items-center gap-1 rounded-lg font-bold text-white transition-colors ${principal.compact ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1'} ${principal.btnClass}`}
+                                                            title={principal.label}
+                                                        >
+                                                            <principal.Icon size={principal.compact ? 10 : 11} />
+                                                            {principal.label}
+                                                        </button>
+                                                        <button
+                                                            onClick={() => setMenuPedido(pedido)}
+                                                            className="inline-flex items-center gap-0.5 h-6 px-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 text-[10px] font-bold"
+                                                            title="Más acciones"
+                                                            aria-label="Más acciones"
+                                                        >
+                                                            ⋮ Más
+                                                        </button>
                                                     </div>
                                                 </td>
                                             </>
                                         )}
                                     </tr>
-                                ))
+                                    {activeTab === 'pendientes' && expandidos.includes(pedido.id_pedido) && (pedido.detalles_pendientes?.length > 0) && (
+                                        <tr className="bg-amber-50/40">
+                                            <td colSpan={modoHistorico ? 9 : 8} className="px-4 md:px-6 py-3">
+                                                <p className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">
+                                                    Pendientes de producción
+                                                </p>
+                                                <div className="divide-y divide-amber-100">
+                                                    {pedido.detalles_pendientes.map(d => (
+                                                        <div key={d.id_detalle} className="flex items-center justify-between gap-3 py-1.5">
+                                                            <span className="text-sm text-gray-700">
+                                                                {d.nombre_producto || `${d.tipo_producto || 'Producto'} ${d.metal || ''}`.trim()}
+                                                            </span>
+                                                            <span className="text-xs font-bold text-gray-500 whitespace-nowrap">x{parseInt(d.cantidad) || 0}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </React.Fragment>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>
@@ -1235,6 +1411,41 @@ const Pedidos = () => {
                                 className="h-10 px-5 rounded-lg bg-emerald-500 text-white text-xs font-bold hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 Cerrar seleccionados
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* BARRA FIJA DE ENTREGA EN LOTE */}
+            {activeTab === 'terminados' && seleccionados.length > 0 && (
+                <div className="fixed bottom-0 left-0 right-0 z-[120] bg-gray-900 text-white shadow-2xl border-t border-gray-700">
+                    <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-gray-300">
+                                {seleccionados.length} seleccionado{seleccionados.length === 1 ? '' : 's'}
+                            </span>
+                        </div>
+                        <p className="text-[11px] text-gray-400 flex-1 min-w-[180px]">
+                            {deudaSeleccionada > 0
+                                ? `Deuda pendiente: S/ ${deudaSeleccionada.toFixed(2)} (figura en Reportes).`
+                                : 'Todos pagados.'}
+                        </p>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setSeleccionados([])}
+                                className="h-10 px-4 rounded-lg bg-gray-800 text-gray-200 text-xs font-bold hover:bg-gray-700 transition-colors"
+                            >
+                                Salir
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleEntregarSeleccionados}
+                                disabled={loading}
+                                className="h-10 px-5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                Entregar seleccionados
                             </button>
                         </div>
                     </div>
@@ -1315,7 +1526,7 @@ const Pedidos = () => {
                 isOpen={showCerrarModal}
                 pedidos={pedidosACerrar}
                 fechaInicial={getLocalDate()}
-                metodoInicial="Efectivo"
+                metodoInicial={METODO_PAGO_DEFAULT}
                 onClose={() => {
                     setShowCerrarModal(false);
                     setPedidosACerrar([]);
@@ -1393,6 +1604,51 @@ const Pedidos = () => {
                             >
                                 {savingCliente ? 'Guardando...' : 'Guardar'}
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Menú de acciones del pedido */}
+            {menuPedido && (
+                <div
+                    className="fixed inset-0 z-[130] bg-black/40 flex items-end sm:items-center justify-center"
+                    onClick={() => setMenuPedido(null)}
+                >
+                    <div
+                        className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[80vh] flex flex-col overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="sm:hidden w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5" />
+                        <div className="px-4 py-3 border-b border-gray-100 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-sm font-bold text-gray-900 truncate">{menuPedido.nombre_cliente}</p>
+                                <p className="text-[10px] text-gray-400">
+                                    Pedido #{menuPedido.id_pedido} · {estadoProduccionTexto(menuPedido)}
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setMenuPedido(null)}
+                                className="p-1.5 -mr-1.5 text-gray-400 hover:text-gray-600"
+                                aria-label="Cerrar menú"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="p-2 overflow-y-auto">
+                            {accionesSecundarias(menuPedido).map((accion) => (
+                                <button
+                                    key={accion.label}
+                                    onClick={() => {
+                                        setMenuPedido(null);
+                                        accion.onClick();
+                                    }}
+                                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-medium transition-colors ${accion.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700 hover:bg-gray-50'}`}
+                                >
+                                    <accion.Icon className={accion.danger ? 'text-red-500' : 'text-gray-400'} size={14} />
+                                    {accion.label}
+                                </button>
+                            ))}
                         </div>
                     </div>
                 </div>

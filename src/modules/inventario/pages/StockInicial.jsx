@@ -5,6 +5,8 @@ import toast, { Toaster } from 'react-hot-toast';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
+import { CANALES, CANAL_DEFAULT, etiquetaCanal } from '../../../utils/canalesVenta';
+import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 
 const hoy = () => {
     const d = new Date();
@@ -18,6 +20,7 @@ const vacio = () => ({
     precio: '',
     costo: '',
     cantidad: 1,
+    canal_venta: CANAL_DEFAULT,
 });
 
 export default function StockInicial() {
@@ -58,7 +61,6 @@ export default function StockInicial() {
         if (!form.categoria) return toast.error('Selecciona la categoría.');
         if (!form.material) return toast.error('Selecciona el material.');
         if (!form.nombre.trim()) return toast.error('Escribe el nombre o modelo.');
-        if (!(parseFloat(form.precio) > 0)) return toast.error('El precio debe ser mayor a 0.');
 
         const cantidad = parseInt(form.cantidad, 10) || 1;
         if (cantidad < 1) return toast.error('La cantidad mínima es 1.');
@@ -68,17 +70,18 @@ export default function StockInicial() {
             {
                 ...form,
                 nombre: form.nombre.trim(),
-                precio: parseFloat(form.precio),
+                precio: parseFloat(form.precio) || 0,
                 costo: parseFloat(form.costo) || 0,
                 cantidad,
             },
         ]);
 
-        // Mantener categoría y material para cargar rápido la siguiente pieza
+        // Mantener categoría, material y canal para cargar rápido la siguiente pieza
         setForm((prev) => ({
             ...vacio(),
             categoria: prev.categoria,
             material: prev.material,
+            canal_venta: prev.canal_venta,
         }));
     };
 
@@ -94,6 +97,8 @@ export default function StockInicial() {
             const creados = await productosExternosDB.crearInventarioInicial(
                 items.map((it) => ({ ...it, fecha: fechaISO }))
             );
+            // Si algún código ya estaba publicado, empuja la nueva cantidad.
+            creados.forEach((c) => sincronizarStockSeguro(c.codigo).catch(() => {}));
             setResultado(creados);
             setItems([]);
             toast.success(`${creados.length} productos cargados.`);
@@ -256,8 +261,28 @@ export default function StockInicial() {
                             </button>
                         </div>
                     </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                            Canal de venta
+                        </label>
+                        <select
+                            value={form.canal_venta}
+                            onChange={(e) => setField('canal_venta', e.target.value)}
+                            className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-1 focus:ring-gray-400"
+                        >
+                            {CANALES.map((c) => (
+                                <option key={c.value} value={c.value}>{c.label}</option>
+                            ))}
+                        </select>
+                        <span className="text-[10px] text-gray-400">
+                            “Solo WhatsApp” no se publica en la web.
+                        </span>
+                    </div>
+
                     <p className="text-[10px] text-gray-400 mt-2">
                         El código se genera solo al guardar (ej. ARE-ALP-001). Una pieza = una unidad.
+                        El precio puede quedar en 0: no se podrá vender hasta fijarlo.
                     </p>
                 </div>
 
@@ -285,6 +310,9 @@ export default function StockInicial() {
                                         <p className="text-[10px] text-gray-400 uppercase tracking-wide">
                                             {it.categoria} · {it.material} · S/ {Number(it.precio).toFixed(2)}
                                             {it.costo > 0 ? ` · costo S/ ${Number(it.costo).toFixed(2)}` : ''}
+                                        </p>
+                                        <p className="text-[10px] text-gray-400">
+                                            {etiquetaCanal(it.canal_venta)}
                                         </p>
                                     </div>
                                     <span className="font-bold text-gray-700 whitespace-nowrap">×{it.cantidad}</span>

@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { sincronizarStockSeguro } from './webSyncClient';
 
 const sql = neon(import.meta.env.VITE_DATABASE_URL);
 
@@ -58,10 +59,27 @@ export const ventasDB = {
 
             // 4. Insertar detalles y descontar stock (atómico por línea)
             if (venta && venta.id) {
+                const codigosParaSincronizar = [];
                 try {
+                    // Validar precios de todas las líneas antes de tocar stock.
+                    for (const detalle of ventaData.detalles) {
+                        const [ref] = await sql`
+                            SELECT nombre, precio FROM productos_externos WHERE id = ${detalle.producto_id}
+                        `;
+                        if (!ref) {
+                            throw new Error(`Producto con ID ${detalle.producto_id} no encontrado`);
+                        }
+                        const precioLinea = Number(detalle.precio_unitario) || 0;
+                        if (precioLinea <= 0 || (Number(ref.precio) || 0) <= 0) {
+                            throw new Error(
+                                `${ref.nombre} no tiene precio de venta. Fija el precio en Inventario antes de venderlo.`
+                            );
+                        }
+                    }
+
                     for (const detalle of ventaData.detalles) {
                         const [productoRef] = await sql`
-                            SELECT codigo_usuario, nombre
+                            SELECT codigo_usuario, nombre, precio
                             FROM productos_externos
                             WHERE id = ${detalle.producto_id}
                         `;
@@ -73,6 +91,13 @@ export const ventasDB = {
                         const nombre = detalle.producto_nombre || productoRef.nombre;
                         const codigo = detalle.producto_codigo || productoRef.codigo_usuario;
                         const precioUnitario = Number(detalle.precio_unitario) || 0;
+
+                        // Nunca vender una pieza sin precio definido.
+                        if (precioUnitario <= 0 || (Number(productoRef.precio) || 0) <= 0) {
+                            throw new Error(
+                                `${nombre} no tiene precio de venta. Fija el precio en Inventario antes de venderlo.`
+                            );
+                        }
 
                         const filas = await sql`
                             WITH p AS (
@@ -110,7 +135,15 @@ export const ventasDB = {
                                 `Stock insuficiente para ${productoRef.nombre}. Solicitado: ${cantidad}`
                             );
                         }
+
+                        if (codigo) codigosParaSincronizar.push(codigo);
                     }
+
+                    // Fase 8: sincronización web en segundo plano. Nunca
+                    // bloquea ni revierte la venta si Supabase falla.
+                    codigosParaSincronizar.forEach((codigo) => {
+                        sincronizarStockSeguro(codigo).catch(() => {});
+                    });
                 } catch (errorVenta) {
                     // Compensación: si una línea falla, no dejar la venta a medias
                     await sql`DELETE FROM detalles_venta WHERE venta_id = ${venta.id}`;

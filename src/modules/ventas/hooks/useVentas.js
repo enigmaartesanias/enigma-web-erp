@@ -73,6 +73,11 @@ export const useVentas = () => {
             return;
         }
 
+        if ((parseFloat(producto.precio) || 0) <= 0) {
+            toast.error(`"${producto.nombre}" no tiene precio. Fíjalo en Inventario antes de venderlo.`, { position: 'bottom-center' });
+            return;
+        }
+
         setCart(prev => {
             const existing = prev.find(item => item.id === producto.id);
             if (existing) {

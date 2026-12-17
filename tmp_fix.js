@@ -1,5 +1,7 @@
 const { neon } = require('@neondatabase/serverless');
-const sql = neon("postgresql://neondb_owner:npg_0pX1iVGYunhS@ep-rapid-sun-a5ayie5w-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require");
+const url = process.env.NEON_DATABASE_URL;
+if (!url) throw new Error("Falta NEON_DATABASE_URL en el entorno");
+const sql = neon(url);
 
 async function check() {
   try {

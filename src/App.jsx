@@ -54,6 +54,7 @@ import Catalogo from './modules/inventario/pages/Catalogo';
 import Compras from './modules/inventario/pages/Compras';
 import Inventario from './modules/inventario/pages/Inventario';
 import StockInicial from './modules/inventario/pages/StockInicial';
+import RevisionWeb from './modules/inventario/pages/RevisionWeb';
 import ProductoForm from './modules/inventario/pages/ProductoForm';
 import ProductoEdit from './modules/inventario/pages/ProductoEdit';
 import NuevaVenta from './modules/ventas/pages/NuevaVenta';
@@ -69,6 +70,7 @@ import Gastos from './modules/gastos/pages/Gastos';
 import Deudas from './modules/gastos/pages/Deudas';
 import TiposProducto from './modules/configuracion/pages/TiposProducto';
 import Dashboard from './pages/Dashboard';
+import TerminalPage from './pages/Terminal/Terminal';
 
 const MainContent = () => {
     const location = useLocation();
@@ -100,6 +102,7 @@ const MainContent = () => {
         location.pathname.startsWith('/stock-inicial') ||
         location.pathname.startsWith('/compartir-precios') ||
         location.pathname.startsWith('/dashboard-master') ||
+        location.pathname.startsWith('/terminal') ||
         location.pathname.startsWith('/dashboard');
 
     const hideHeaderFooter = isAdmin || isInventarioModule;
@@ -151,6 +154,7 @@ const MainContent = () => {
                 <Route path="/compras/reporte" element={<PrivateRoute><ReporteCompras /></PrivateRoute>} />
                 <Route path="/inventario" element={<PrivateRoute><Inventario /></PrivateRoute>} />
                 <Route path="/stock-inicial" element={<PrivateRoute><StockInicial /></PrivateRoute>} />
+                <Route path="/revision-web" element={<PrivateRoute><RevisionWeb /></PrivateRoute>} />
                 <Route path="/inventario/nuevo" element={<PrivateRoute><ProductoForm /></PrivateRoute>} />
                 <Route path="/producto-form" element={<PrivateRoute><ProductoForm /></PrivateRoute>} />
                 <Route path="/inventario/editar/:id" element={<PrivateRoute><ProductoEdit /></PrivateRoute>} />
@@ -167,6 +171,7 @@ const MainContent = () => {
                 <Route path="/deudas" element={<PrivateRoute><Deudas /></PrivateRoute>} />
                 <Route path="/configuracion/tipos-producto" element={<PrivateRoute><TiposProducto /></PrivateRoute>} />
                 <Route path="/dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
+                <Route path="/terminal" element={<PrivateRoute><TerminalPage /></PrivateRoute>} />
             </Routes>
             {!hideHeaderFooter && (
                 <>

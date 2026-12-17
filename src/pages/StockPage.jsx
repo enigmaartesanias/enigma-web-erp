@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { esStockInmediato } from '../utils/webPublic';
 
 const cssPage = `
 .sp-badge-oferta {
@@ -55,7 +56,7 @@ const StockPage = () => {
                     .order('id', { ascending: false });
 
                 if (queryError) throw queryError;
-                setProducts(data || []);
+                setProducts((data || []).filter(esStockInmediato));
             } catch (err) {
                 console.error('Error al cargar piezas en stock:', err);
                 setError(err.message || 'No se pudieron cargar los productos en stock.');

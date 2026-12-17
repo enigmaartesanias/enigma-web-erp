@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 import imageCompression from 'browser-image-compression';
-import { ArrowLeft, Eye, EyeOff, Trash2, ExternalLink, Upload } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, Trash2, ExternalLink, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabaseCoverUrl } from '../utils/imageUrl';
@@ -20,20 +20,30 @@ const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
     const [detalle, setDetalle] = useState(item.detalle || '');
     const [categoria, setCategoria] = useState(item.categoria || 'OTRO');
     const [saving, setSaving] = useState(false);
+    const [justSaved, setJustSaved] = useState(false);
 
     useEffect(() => {
         setDetalle(item.detalle || '');
         setCategoria(item.categoria || 'OTRO');
     }, [item.id, item.detalle, item.categoria]);
 
+    useEffect(() => {
+        if (!justSaved) return undefined;
+        const timer = setTimeout(() => setJustSaved(false), 3000);
+        return () => clearTimeout(timer);
+    }, [justSaved]);
+
     const dirty =
         detalle.trim() !== (item.detalle || '').trim() ||
         categoria !== (item.categoria || 'OTRO');
 
+    const showSaved = justSaved && !dirty;
+
     const handleSave = async () => {
         setSaving(true);
         try {
-            await onSave(item.id, { detalle, categoria });
+            const ok = await onSave(item.id, { detalle, categoria });
+            if (ok) setJustSaved(true);
         } finally {
             setSaving(false);
         }
@@ -60,6 +70,19 @@ const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
                     <span className="absolute top-1.5 left-1.5 rounded bg-stone-900 bg-opacity-80 px-1.5 py-0.5 text-xs font-semibold text-white">
                         Oculto
                     </span>
+                )}
+
+                {justSaved && (
+                    <div
+                        className="absolute inset-0 flex items-center justify-center bg-emerald-950/45 transition-opacity"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 shadow-lg">
+                            <Check size={14} strokeWidth={3} />
+                            Guardado
+                        </span>
+                    </div>
                 )}
             </div>
 
@@ -99,9 +122,22 @@ const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
                             type="button"
                             onClick={handleSave}
                             disabled={!dirty || saving}
-                            className="rounded-md bg-stone-900 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-white transition-colors ${
+                                showSaved
+                                    ? 'bg-emerald-600'
+                                    : 'bg-stone-900 disabled:opacity-40'
+                            }`}
                         >
-                            {saving ? '...' : 'Guardar'}
+                            {saving ? (
+                                '...'
+                            ) : showSaved ? (
+                                <>
+                                    <Check size={12} strokeWidth={3} />
+                                    Guardado
+                                </>
+                            ) : (
+                                'Guardar'
+                            )}
                         </button>
 
                         <button
@@ -222,9 +258,12 @@ const BitacoraAdmin = () => {
         try {
             const updated = await bitacoraDB.update(id, changes);
             setItems((prev) => prev.map((item) => (item.id === id ? updated : item)));
+            setError(null);
+            return true;
         } catch (err) {
             console.error('Error al actualizar la foto:', err);
             setError('No se pudo guardar el cambio.');
+            return false;
         }
     };
 

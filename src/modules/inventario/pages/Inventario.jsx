@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
-import { FaPlus, FaEdit, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp, FaHistory, FaSlidersH, FaArchive } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp, FaHistory, FaSlidersH, FaArchive, FaGlobe, FaClipboardCheck, FaSpinner } from 'react-icons/fa';
+import { esCanalWeb, etiquetaCanal } from '../../../utils/canalesVenta';
+import { enviarProductoAWeb } from '../../../utils/webSyncClient';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 import StockIngressModal from '../components/StockIngressModal';
@@ -28,6 +30,7 @@ export default function Inventario() {
 
     const [productoAjuste, setProductoAjuste] = useState(null);
     const [productoHistorial, setProductoHistorial] = useState(null);
+    const [enviandoWeb, setEnviandoWeb] = useState(null);
 
     useEffect(() => { loadData(); }, []);
 
@@ -57,6 +60,24 @@ export default function Inventario() {
         setSelectedPendiente(null);
         toast.success('✅ Producto ingresado al inventario');
         loadData();
+    };
+
+    const handleEnviarWeb = async (producto) => {
+        if (!esCanalWeb(producto.canal_venta)) {
+            toast.error('Marca la pieza como "Solo Web" o "Web + WhatsApp" primero.');
+            return;
+        }
+        setEnviandoWeb(producto.id);
+        try {
+            await enviarProductoAWeb(producto, { estado: 'borrador' });
+            toast.success(`${producto.codigo_usuario} enviado a la web como borrador.`);
+            loadData();
+        } catch (error) {
+            console.error(error);
+            toast.error('No se pudo enviar a la web: ' + (error.message || 'error'));
+        } finally {
+            setEnviandoWeb(null);
+        }
     };
 
     const handleDelete = (id, nombre) => {
@@ -123,6 +144,12 @@ export default function Inventario() {
                         <FaArrowLeft size={13} /> Volver
                     </Link>
                     <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => navigate('/revision-web')}
+                            className="text-gray-600 border border-gray-200 px-3 py-2 rounded-lg text-xs font-bold hover:bg-gray-50 flex items-center gap-1.5"
+                        >
+                            <FaClipboardCheck size={11} /> Revisión web
+                        </button>
                         <button
                             onClick={() => navigate('/stock-inicial')}
                             className="text-gray-600 border border-gray-200 px-3 py-2 rounded-lg text-xs font-bold hover:bg-gray-50 flex items-center gap-1.5"
@@ -282,6 +309,12 @@ export default function Inventario() {
                                             {p.categoria && (
                                                 <div className="text-[10px] text-gray-400 uppercase tracking-wide mt-0.5">{p.categoria}</div>
                                             )}
+                                            <div className="mt-1">
+                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide ${esCanalWeb(p.canal_venta) ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-gray-100 text-gray-500 border border-gray-200'}`}>
+                                                    {esCanalWeb(p.canal_venta) && <FaGlobe size={7} />}
+                                                    {etiquetaCanal(p.canal_venta)}
+                                                </span>
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             {p.material ? (
@@ -342,6 +375,16 @@ export default function Inventario() {
                                                 >
                                                     <FaEdit size={13} />
                                                 </button>
+                                                {esCanalWeb(p.canal_venta) && (
+                                                    <button
+                                                        onClick={() => handleEnviarWeb(p)}
+                                                        disabled={enviandoWeb === p.id}
+                                                        className="text-sky-500 hover:text-sky-700 transition disabled:opacity-40"
+                                                        title="Enviar a la web (borrador)"
+                                                    >
+                                                        {enviandoWeb === p.id ? <FaSpinner className="animate-spin" size={13} /> : <FaGlobe size={13} />}
+                                                    </button>
+                                                )}
                                                 <button
                                                     onClick={() => handleDelete(p.id, p.nombre)}
                                                     className="text-gray-300 hover:text-red-500 transition"

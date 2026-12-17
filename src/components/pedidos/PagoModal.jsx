@@ -2,12 +2,12 @@
 import React, { useState, useEffect } from 'react';
 import { FaTimesCircle, FaMoneyBillWave, FaSpinner } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { METODOS_PAGO, TOLERANCIA_SALDO, calcularSaldo, registrarPago } from '../../utils/pedidosUtils';
+import { METODOS_PAGO, METODO_PAGO_DEFAULT, TOLERANCIA_SALDO, calcularSaldo, registrarPago } from '../../utils/pedidosUtils';
 import { getLocalDate } from '../../utils/dateUtils';
 
 const PagoModal = ({ isOpen, pedido, onClose, onSuccess }) => {
     const [monto, setMonto] = useState('');
-    const [metodo, setMetodo] = useState('Efectivo');
+    const [metodo, setMetodo] = useState(METODO_PAGO_DEFAULT);
     const [guardando, setGuardando] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
 
@@ -17,7 +17,7 @@ const PagoModal = ({ isOpen, pedido, onClose, onSuccess }) => {
                 ? Number(pedido.monto_saldo)
                 : calcularSaldo(pedido.precio_total, pedido.monto_a_cuenta);
             setMonto(saldo > 0 ? saldo.toFixed(2) : '');
-            setMetodo('Efectivo');
+            setMetodo(METODO_PAGO_DEFAULT);
             setErrorMsg('');
         }
     }, [pedido]);

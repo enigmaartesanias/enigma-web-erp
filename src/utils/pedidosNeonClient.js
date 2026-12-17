@@ -13,7 +13,7 @@ const sql = neon(DATABASE_URL);
 export const pedidosDB = {
   // Obtener todos los pedidos con sus relaciones
   async getAll() {
-    console.log('🔄 DEBUG: Iniciando getAll() en Neon Client...');
+    if (import.meta.env.DEV) console.log('🔄 DEBUG: Iniciando getAll() en Neon Client...');
     try {
       const pedidos = await sql`
 
@@ -45,7 +45,8 @@ export const pedidosDB = {
           WHERE pt.pedido_id = p.id_pedido 
           AND pt.estado_produccion NOT IN ('terminado', 'anulado')
         ) as en_produccion,
-        -- NUEVO: Calcular estado de producción dinámicamente (ignora anulados)
+        -- Calcular estado de producción dinámicamente (ignora anulados).
+        -- Solo es 'terminado' cuando TODOS los productos del detalle tienen producción.
         CASE
           WHEN NOT EXISTS (
             SELECT 1 FROM produccion_taller pt 
@@ -56,6 +57,21 @@ export const pedidosDB = {
             SELECT 1 FROM produccion_taller pt 
             WHERE pt.pedido_id = p.id_pedido 
               AND pt.estado_produccion NOT IN ('terminado', 'anulado')
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM detalles_pedido dp
+            WHERE dp.id_pedido = p.id_pedido
+              AND NOT EXISTS (
+                SELECT 1
+                FROM produccion_taller pt
+                WHERE pt.pedido_id = p.id_pedido
+                  AND pt.estado_produccion <> 'anulado'
+                  AND POSITION(
+                    LOWER(TRIM(dp.nombre_producto))
+                    IN LOWER(COALESCE(pt.nombre_producto, ''))
+                  ) > 0
+              )
           ) THEN 'terminado'
           WHEN NOT EXISTS (
             SELECT 1 FROM produccion_taller pt 
@@ -79,7 +95,29 @@ export const pedidosDB = {
                   IN LOWER(COALESCE(pt.nombre_producto, ''))
                 ) > 0
             )
-        ) as tiene_productos_pendientes
+        ) as tiene_productos_pendientes,
+        -- Productos del pedido que aún no tienen orden de producción
+        COALESCE((
+          SELECT json_agg(jsonb_build_object(
+            'id_detalle', dp.id_detalle,
+            'nombre_producto', dp.nombre_producto,
+            'cantidad', dp.cantidad,
+            'tipo_producto', dp.tipo_producto,
+            'metal', dp.metal
+          ) ORDER BY dp.id_detalle)
+          FROM detalles_pedido dp
+          WHERE dp.id_pedido = p.id_pedido
+            AND NOT EXISTS (
+              SELECT 1
+              FROM produccion_taller pt
+              WHERE pt.pedido_id = p.id_pedido
+                AND pt.estado_produccion <> 'anulado'
+                AND POSITION(
+                  LOWER(TRIM(dp.nombre_producto))
+                  IN LOWER(COALESCE(pt.nombre_producto, ''))
+                ) > 0
+            )
+        ), '[]'::json) as detalles_pendientes
       FROM pedidos p
       LEFT JOIN detalles_pedido d ON p.id_pedido = d.id_pedido
       LEFT JOIN pagos pa ON p.id_pedido = pa.id_pedido 
@@ -106,6 +144,10 @@ export const pedidosDB = {
           cantidad: parseInt(d.cantidad) || 0,
           precio_unitario: parseFloat(d.precio_unitario) || 0
         })) || [],
+        detalles_pendientes: (p.detalles_pendientes || []).map(d => ({
+          ...d,
+          cantidad: parseInt(d.cantidad) || 0
+        })),
         pagos: p.pagos?.map(pg => ({
           ...pg,
           monto: parseFloat(pg.monto) || 0
@@ -180,9 +222,24 @@ export const pedidosDB = {
     return pedido;
   },
 
-  // Eliminar pedido
+  // Eliminar pedido y sus relaciones.
+  // La base real no tiene ON DELETE CASCADE, así que se borran explícitamente.
   async delete(id) {
-    // Los detalles y pagos se eliminan automáticamente por CASCADE
+    if (typeof sql.transaction === 'function') {
+      try {
+        await sql.transaction([
+          sql`DELETE FROM pagos WHERE id_pedido = ${id}`,
+          sql`DELETE FROM detalles_pedido WHERE id_pedido = ${id}`,
+          sql`DELETE FROM pedidos WHERE id_pedido = ${id}`
+        ]);
+        return;
+      } catch (txError) {
+        console.warn('Fallo sql.transaction al eliminar pedido, ejecutando secuencial:', txError);
+      }
+    }
+
+    await sql`DELETE FROM pagos WHERE id_pedido = ${id}`;
+    await sql`DELETE FROM detalles_pedido WHERE id_pedido = ${id}`;
     await sql`DELETE FROM pedidos WHERE id_pedido = ${id}`;
   },
 
@@ -238,6 +295,23 @@ export const pedidosDB = {
       RETURNING *
     `;
     return pago;
+  },
+
+  // Actualizar un pago existente de un pedido (para corregir el adelanto inicial)
+  async updatePago(id, idPedido, { monto, metodo_pago }) {
+    const [pago] = await sql`
+      UPDATE pagos
+      SET monto = ${monto},
+          metodo_pago = ${metodo_pago}
+      WHERE id = ${id} AND id_pedido = ${idPedido}
+      RETURNING *
+    `;
+    return pago;
+  },
+
+  // Eliminar un pago concreto de un pedido (cuando el adelanto se corrige a 0)
+  async deletePago(id, idPedido) {
+    await sql`DELETE FROM pagos WHERE id = ${id} AND id_pedido = ${idPedido}`;
   },
 
   // Registrar pago y actualizar saldo del pedido (atómico con sql.transaction si está disponible)
@@ -314,23 +388,23 @@ export const pedidosDB = {
 
   // ELIMINACIÓN DE PEDIDO COMPLETO (SOLO DESDE PRODUCCIÓN)
   async eliminarPedidoCompleto(id) {
-    console.log(`⚠️ Iniciando eliminación total del pedido #${id}`);
+    if (import.meta.env.DEV) console.log(`⚠️ Iniciando eliminación total del pedido #${id}`);
     try {
       // 1. Eliminar de produccion_taller
       await sql`DELETE FROM produccion_taller WHERE pedido_id = ${id}`;
-      console.log('✅ Registros de producción eliminados');
+      if (import.meta.env.DEV) console.log('✅ Registros de producción eliminados');
 
       // 2. Eliminar pagos
       await sql`DELETE FROM pagos WHERE id_pedido = ${id}`;
-      console.log('✅ Registros de pagos eliminados');
+      if (import.meta.env.DEV) console.log('✅ Registros de pagos eliminados');
 
       // 3. Eliminar detalles del pedido (por si acaso no hay CASCADE)
       await sql`DELETE FROM detalles_pedido WHERE id_pedido = ${id}`;
-      console.log('✅ Detalles del pedido eliminados');
+      if (import.meta.env.DEV) console.log('✅ Detalles del pedido eliminados');
 
       // 4. Eliminar el pedido
       const [deleted] = await sql`DELETE FROM pedidos WHERE id_pedido = ${id} RETURNING id_pedido`;
-      console.log('✅ Registro del pedido eliminado definitivamente');
+      if (import.meta.env.DEV) console.log('✅ Registro del pedido eliminado definitivamente');
 
       return deleted;
     } catch (error) {

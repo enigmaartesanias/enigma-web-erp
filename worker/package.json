@@ -1,0 +1,17 @@
+{
+  "name": "enigma-terminal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:local": "node dev-server.mjs",
+    "deploy": "wrangler deploy",
+    "test": "node test/e2e.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

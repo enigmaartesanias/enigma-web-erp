@@ -9,6 +9,7 @@ import { FaChartLine, FaMoneyBillWave } from 'react-icons/fa';
 import { pedidosDB } from '../../../utils/pedidosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { cuentasPorCobrarDB } from '../../../utils/cuentasPorCobrarClient';
+import { flushWebSyncPendientes } from '../../../utils/webSyncClient';
 
 export default function InventarioHome() {
     const navigate = useNavigate();
@@ -20,6 +21,8 @@ export default function InventarioHome() {
 
     useEffect(() => {
         fetchStatus();
+        // Fase 8: reintenta envíos web que quedaron pendientes por red.
+        flushWebSyncPendientes().catch(() => {});
         const interval = setInterval(fetchStatus, 30000);
         return () => clearInterval(interval);
     }, []);

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Store, Settings, Package, LogOut, Download, Share2, Check } from 'lucide-react';
+import { Store, Settings, Package, LogOut, Download, Share2, Check, Terminal as TerminalIcon } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 const SHARE = {
@@ -11,6 +11,7 @@ const SHARE = {
 
 // Colores con inline styles (Tailwind no los genera en este build)
 const cards = [
+    { label: 'Terminal', to: '/terminal', icon: TerminalIcon, bg: '#111114', fg: '#d6a94f' },
     { label: 'Web', to: '/', icon: Store, bg: '#1e293b', fg: '#cbd5e1' },
     { label: 'Admin Web', to: '/admin', icon: Settings, bg: '#1e293b', fg: '#cbd5e1' },
     { label: 'ERP', to: '/inventario-home', icon: Package, bg: '#4f46e5', fg: '#c7d2fe' },

@@ -50,6 +50,8 @@ function ingresoQuery(query, data) {
   const costo = Number(data.costo) || 0;
   const precio = data.precio === '' || data.precio == null ? null : Number(data.precio);
   const fecha = data.fecha || new Date().toISOString();
+  // null = no tocar el canal existente; nuevo código usa 'solo_whatsapp'.
+  const canal = data.canal_venta ?? data.canalVenta ?? null;
 
   return query`
     WITH p AS (
@@ -62,7 +64,7 @@ function ingresoQuery(query, data) {
         ${data.material || ''}, ${costo}, ${precio || 0}, ${cantidad},
         ${data.origen || 'PRODUCCION'}, NULL, ${data.produccionId || null}, 'Único',
         ${data.lote || null}, ${fecha}, TRUE, TRUE, ${data.descripcion || ''},
-        ${data.canal_venta || data.canalVenta || 'solo_whatsapp'}
+        ${canal || 'solo_whatsapp'}
       )
       ON CONFLICT (codigo_usuario) DO UPDATE SET
         stock_actual = productos_externos.stock_actual + EXCLUDED.stock_actual,
@@ -82,6 +84,7 @@ function ingresoQuery(query, data) {
         material = COALESCE(NULLIF(productos_externos.material, ''), EXCLUDED.material),
         descripcion = COALESCE(NULLIF(EXCLUDED.descripcion, ''), productos_externos.descripcion),
         lote = COALESCE(NULLIF(productos_externos.lote, ''), EXCLUDED.lote),
+        canal_venta = COALESCE(${canal}, productos_externos.canal_venta),
         fecha_registro = EXCLUDED.fecha_registro,
         estado_activo = TRUE,
         activo = TRUE
@@ -280,7 +283,7 @@ export const productosExternosDB = {
         tipo: data.tipoMovimiento || 'INICIAL',
         origen: data.origen || 'INVENTARIO_INICIAL',
         lote: data.lote,
-        canal_venta: data.canal_venta || data.canalVenta || 'solo_whatsapp',
+        canal_venta: data.canal_venta || data.canalVenta || null,
         referenciaTipo: 'MANUAL',
         notas: data.notas || null,
       });
@@ -316,7 +319,7 @@ export const productosExternosDB = {
       cantidad: parseInt(data.stock_actual ?? data.cantidad, 10) || 0,
       tipo: 'ENTRADA_COMPRA',
       origen: data.origen || 'COMPRA',
-      canal_venta: data.canal_venta || data.canalVenta || 'solo_whatsapp',
+      canal_venta: data.canal_venta || data.canalVenta || null,
       referenciaTipo: 'COMPRA',
       notas: data.descripcion || null,
     });

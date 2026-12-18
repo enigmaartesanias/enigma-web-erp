@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
     Package, ShoppingCart, Hammer, BarChart3, FileText,
     ClipboardList, Users, Database, QrCode,
-    Receipt, Tag, History, RefreshCw, ChevronDown, ArrowLeft, ExternalLink
+    Receipt, Tag, History, RefreshCw, ChevronDown, ArrowLeft, ExternalLink, BookOpen
 } from 'lucide-react';
 import { FaChartLine, FaMoneyBillWave } from 'react-icons/fa';
 import { pedidosDB } from '../../../utils/pedidosNeonClient';
@@ -92,7 +92,8 @@ export default function InventarioHome() {
             accent: '#10B981',
             items: [
                 { label: 'PRODUCCIÓN', id: 'produccion', sub: 'Gestión del taller', path: '/produccion', icon: Hammer, accent: '#34D399' },
-                { label: 'REPORTE PRODUCCIÓN', sub: 'Métricas y costos', path: '/produccion-reporte', icon: BarChart3, accent: '#9CA3AF' }
+                { label: 'REPORTE PRODUCCIÓN', sub: 'Métricas y costos', path: '/produccion-reporte', icon: BarChart3, accent: '#9CA3AF' },
+                { label: 'MANUAL', sub: 'Pedidos y producción', path: '/produccion/manual', icon: BookOpen, accent: '#FBBF24' }
             ]
         },
         {

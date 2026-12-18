@@ -33,7 +33,7 @@ if (webError) throw webError;
 
 const { data: webRows, error: rowsError } = await supabase
   .from('productos')
-  .select('id, titulo, activo, stock_quantity, precio, precio_local, price_offer, material, categorias(nombre)')
+  .select('id, titulo, activo, is_ready_to_ship, stock_quantity, precio, precio_local, price_offer, material, categorias(nombre)')
   .order('id', { ascending: true });
 if (rowsError) throw rowsError;
 
@@ -51,7 +51,9 @@ const linkCodes = new Set(links.map((l) => String(l.codigo_usuario || '').toUppe
 const erpSinWeb = erp.filter(
   (p) => ['web', 'ambos'].includes(p.canal_venta) && !linkCodes.has(String(p.codigo_usuario).toUpperCase())
 );
-const webSinVinculo = webRows.filter((r) => !linkedIds.has(Number(r.id)));
+const webStock = webRows.filter((r) => r.is_ready_to_ship === true);
+const webPortafolio = webRows.filter((r) => r.is_ready_to_ship !== true);
+const webSinVinculo = webStock.filter((r) => !linkedIds.has(Number(r.id)));
 const huerfanos = links.filter((l) => !erpCodes.has(String(l.codigo_usuario).toUpperCase()));
 
 const diferencias = [];
@@ -73,9 +75,9 @@ console.log('permisos app:', privilegios);
 console.log('muestra:', colaLinks);
 
 console.log('\n=== Supabase productos ===');
-console.log('total:', totalWeb, '| activos:', activos, '| con stock:', conStock);
-console.log('filas web sin vínculo:', webSinVinculo.length);
-console.log('muestra sin vínculo:', webSinVinculo.slice(0, 5).map((r) => ({
+console.log('total:', totalWeb, '| portafolio:', webPortafolio.length, '| stock:', webStock.length);
+console.log('stock sin vínculo:', webSinVinculo.length);
+console.log('muestra stock sin vínculo:', webSinVinculo.slice(0, 5).map((r) => ({
   id: r.id,
   titulo: r.titulo,
   activo: r.activo,

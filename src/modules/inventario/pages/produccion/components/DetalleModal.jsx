@@ -8,6 +8,14 @@ const DetalleModal = ({
 }) => {
     if (!isOpen || !selectedItem) return null;
 
+    const cantDetalle = parseInt(selectedItem.cantidad, 10) || 1;
+    const precioUnit = parseFloat(selectedItem.precio_venta_unitario) || 0;
+    const precioLote = precioUnit * cantDetalle;
+    const utilidadLote = selectedItem.ganancia_estimada_pedido != null
+        ? parseFloat(selectedItem.ganancia_estimada_pedido) || 0
+        : null;
+    const margenLote = precioLote > 0 && utilidadLote != null ? (utilidadLote / precioLote) * 100 : 0;
+
     return (
         <div
             className="fixed inset-0 flex items-center justify-center p-3 sm:p-4"
@@ -88,7 +96,7 @@ const DetalleModal = ({
                             <span className="font-semibold text-gray-700">{parseFloat(selectedItem.peso_material_gramos || 0).toFixed(2)} g</span>
                         </div>
                         <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                            <span className="text-[10px] text-gray-400 uppercase block">Horas reales</span>
+                            <span className="text-[10px] text-gray-400 uppercase block">Horas lote</span>
                             <span className="font-semibold text-gray-700">{parseFloat(selectedItem.horas_trabajo_real || 0).toFixed(2)} h</span>
                         </div>
                         <div className="bg-amber-50 p-2.5 rounded-lg border border-amber-100">
@@ -121,7 +129,7 @@ const DetalleModal = ({
                             <span className="font-semibold text-gray-700">S/ {parseFloat(selectedItem.otros_gastos || 0).toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between items-center text-[11px]">
-                            <span className="text-gray-500">Insumos extra</span>
+                            <span className="text-gray-500">Insumos</span>
                             <span className="font-semibold text-gray-700">S/ {parseFloat(selectedItem.costo_insumos_extra || 0).toFixed(2)}</span>
                         </div>
                     </div>
@@ -140,6 +148,36 @@ const DetalleModal = ({
                             </span>
                         </div>
                     </div>
+
+                    {precioUnit > 0 && (
+                        <div
+                            className="p-3 rounded-xl border flex items-center justify-between gap-3"
+                            style={{
+                                backgroundColor: utilidadLote != null && utilidadLote < 0 ? '#fef2f2' : '#eff6ff',
+                                borderColor: utilidadLote != null && utilidadLote < 0 ? '#fecaca' : '#bfdbfe'
+                            }}
+                        >
+                            <div>
+                                <span className="text-[10px] font-bold uppercase block" style={{ color: utilidadLote != null && utilidadLote < 0 ? '#b91c1c' : '#1d4ed8' }}>
+                                    Precio venta
+                                </span>
+                                <span className="text-xs font-bold text-gray-900">
+                                    S/ {precioUnit.toFixed(2)} c/u{cantDetalle > 1 ? ` · S/ ${precioLote.toFixed(2)} lote` : ''}
+                                </span>
+                            </div>
+                            {utilidadLote != null && (
+                                <div className="text-right">
+                                    <span className="text-[10px] font-bold uppercase block" style={{ color: utilidadLote < 0 ? '#b91c1c' : '#047857' }}>
+                                        {utilidadLote < 0 ? 'Precio bajo costo' : utilidadLote === 0 ? 'Sin utilidad' : 'Utilidad lote'}
+                                    </span>
+                                    <span className={`text-sm font-extrabold ${utilidadLote < 0 ? 'text-red-700' : utilidadLote === 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                        S/ {utilidadLote.toFixed(2)}
+                                        {utilidadLote > 0 && cantDetalle > 1 ? ` · ${margenLote.toFixed(0)}%` : ''}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {parseFloat(selectedItem.precio_sugerido || 0) > 0 && (
                         <div className="text-center text-[11px] text-gray-500">

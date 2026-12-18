@@ -10,11 +10,11 @@
 import { neon } from '@neondatabase/serverless';
 import { supabase } from '../supabaseClient';
 import { productosExternosDB } from './productosExternosNeonClient';
-import { CANALES, esCanalWeb, etiquetaCanal } from './canalesVenta';
+import { esCanalWeb, etiquetaCanal } from './canalesVenta';
 
 const sql = neon(import.meta.env.VITE_DATABASE_URL);
 
-export { CANALES, etiquetaCanal };
+export { etiquetaCanal };
 
 const normaliza = (value) =>
   String(value || '')
@@ -67,6 +67,7 @@ export const estadoDesdeWeb = (row, link) => {
 };
 
 let categoriasCache = null;
+let materialesCache = null;
 
 async function getCategoriaId(categoria) {
   if (!categoriasCache) {
@@ -84,6 +85,21 @@ async function getCategoriaId(categoria) {
   // Fallback: PERSONALIZADO o la primera categoría disponible.
   const fallback = categoriasCache.find((c) => normaliza(c.nombre).startsWith('PERSONALIZADO'));
   return fallback?.id ?? categoriasCache[0]?.id ?? null;
+}
+
+async function getMaterialIdByName(nombre) {
+  const objetivo = normaliza(nombre);
+  if (!objetivo) return null;
+  if (!materialesCache) {
+    const { data, error } = await supabase.from('materiales').select('id, nombre');
+    if (error) throw error;
+    materialesCache = data || [];
+  }
+  const found = materialesCache.find((m) => {
+    const nombre = normaliza(m.nombre);
+    return nombre === objetivo || objetivo.startsWith(nombre);
+  });
+  return found?.id ?? null;
 }
 
 // ── Vínculos (Neon) ────────────────────────────────────────
@@ -136,7 +152,7 @@ export async function desvincularWeb(webId) {
 }
 
 // ── Lectura de la web ──────────────────────────────────────
-export async function getWebProductos() {
+export async function getWebProductos({ soloStock = false } = {}) {
   const [webRes, links] = await Promise.all([
     supabase
       .from('productos')
@@ -147,17 +163,19 @@ export async function getWebProductos() {
   if (webRes.error) throw webRes.error;
 
   const porWebId = new Map(links.map((l) => [Number(l.web_id), l]));
-  return (webRes.data || []).map((row) => {
-    const link = porWebId.get(Number(row.id));
-    return {
-      ...row,
-      codigo_produccion: link?.codigo_usuario || null,
-      estado_publicacion: estadoDesdeWeb(row, link),
-      origen: link?.origen || 'web_existente',
-      fecha_publicacion: link?.fecha_publicacion || null,
-      sincronizado_at: link?.sincronizado_at || null,
-    };
-  });
+  return (webRes.data || [])
+    .filter((row) => !soloStock || row.is_ready_to_ship === true)
+    .map((row) => {
+      const link = porWebId.get(Number(row.id));
+      return {
+        ...row,
+        codigo_produccion: link?.codigo_usuario || null,
+        estado_publicacion: estadoDesdeWeb(row, link),
+        origen: link?.origen || 'web_existente',
+        fecha_publicacion: link?.fecha_publicacion || null,
+        sincronizado_at: link?.sincronizado_at || null,
+      };
+    });
 }
 
 export async function getWebPorCodigo(codigo) {
@@ -182,9 +200,10 @@ export async function getWebPorCodigo(codigo) {
 // ── Publicación explícita (Fase 5) ─────────────────────────
 // Crea el borrador en la web o actualiza cantidad/título si ya existe.
 // Nunca toca foto, precio de oferta ni precio público.
-export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {}) {
-  if (!esCanalWeb(producto?.canal_venta)) {
-    throw new Error('Marca la pieza como "Solo Web" o "Web + WhatsApp" antes de enviarla.');
+export async function enviarProductoAWeb(producto, { estado = 'borrador', canal } = {}) {
+  const canalDestino = canal === 'whatsapp' ? 'whatsapp' : 'web';
+  if (canalDestino === 'web' && !esCanalWeb(producto?.canal_venta)) {
+    throw new Error('Marca "Mostrar en la web" antes de enviarla a la web.');
   }
   const codigo = producto?.codigo_usuario;
   if (!codigo) throw new Error('La pieza no tiene código de inventario.');
@@ -198,8 +217,12 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
   const base = {
     titulo: producto.nombre,
     stock_quantity: qty,
-    is_ready_to_ship: qty > 0,
+    // El tipo lo define el módulo: esta función siempre publica stock.
+    is_ready_to_ship: true,
   };
+  // Actualiza el canal solo cuando se indica explícitamente, para no
+  // pisar el selector manual del panel web en reenvíos rutinarios.
+  if (canal) base.canal = canalDestino;
   if (producto.material) base.material = normaliza(producto.material);
   if (categoriaId) base.categoria_id = categoriaId;
 
@@ -213,12 +236,25 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
 
     if (webRow) {
       // Actualización: no cambia el estado de publicación ni el activo.
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('productos')
         .update(base)
         .eq('id', link.web_id)
         .select()
         .single();
+      // Si la web todavía no tiene la columna canal, reintenta sin ella.
+      if (error?.code === '42703' && 'canal' in base) {
+        const sinCanal = { ...base };
+        delete sinCanal.canal;
+        const retry = await supabase
+          .from('productos')
+          .update(sinCanal)
+          .eq('id', link.web_id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw error;
 
       await sql`
@@ -245,29 +281,44 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
     throw new Error('No se encontró una categoría web para la pieza. Revisa las categorías de Supabase.');
   }
 
-  const { data, error } = await supabase
+  const nuevoProducto = {
+    ...base,
+    canal: canalDestino,
+    categoria_id: categoriaId,
+    slug: `${slugify(producto.nombre)}-${Date.now()}`,
+    descripcion: producto.descripcion || '',
+    // Columnas obligatorias en la web actual (sin defaults).
+    imagen_principal_url: '',
+    imagen2_url: '',
+    imagen3_url: '',
+    activo: visible,
+    moneda: 'USD',
+    orden: 0,
+    is_novedoso: false,
+    shipping_info: 'Envíos a todo el Perú por Shalom y Olva Courier.',
+    payment_info: 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
+    custom_order_terms: 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
+    meta_descripcion: '',
+    palabras_clave: '',
+  };
+
+  let { data, error } = await supabase
     .from('productos')
-    .insert([{
-      ...base,
-      categoria_id: categoriaId,
-      slug: `${slugify(producto.nombre)}-${Date.now()}`,
-      descripcion: producto.descripcion || '',
-      // Columnas obligatorias en la web actual (sin defaults).
-      imagen_principal_url: '',
-      imagen2_url: '',
-      imagen3_url: '',
-      activo: visible,
-      moneda: 'USD',
-      orden: 0,
-      is_novedoso: false,
-      shipping_info: 'Envíos a todo el Perú por Shalom y Olva Courier.',
-      payment_info: 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
-      custom_order_terms: 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
-      meta_descripcion: '',
-      palabras_clave: '',
-    }])
+    .insert([nuevoProducto])
     .select()
     .single();
+  // Si la web todavía no tiene la columna canal, reintenta sin ella.
+  if (error?.code === '42703') {
+    const sinCanal = { ...nuevoProducto };
+    delete sinCanal.canal;
+    const retry = await supabase
+      .from('productos')
+      .insert([sinCanal])
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) throw error;
 
   await sql`
@@ -294,6 +345,135 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
   };
 }
 
+// ── Ficha de portafolio (copia independiente de una pieza de stock) ──
+// No lleva código ERP ni cantidad: es solo un modelo de referencia.
+async function insertarFichaPortafolio(datos) {
+  const titulo = String(datos.titulo || '').trim();
+  if (!titulo) throw new Error('La pieza no tiene título.');
+
+  const categoriaId = datos.categoria_id
+    ?? await getCategoriaId(datos.categoria || 'Personalizado');
+  if (!categoriaId) {
+    throw new Error('No se encontró una categoría web para la ficha de portafolio.');
+  }
+
+  const material = datos.material || null;
+  const materialId = datos.material_id ?? await getMaterialIdByName(material);
+
+  // Evita duplicar si esa pieza ya tiene su ficha de portafolio.
+  const { data: existentes, error: dupError } = await supabase
+    .from('productos')
+    .select('id, titulo, material')
+    .eq('is_ready_to_ship', false)
+    .ilike('titulo', titulo);
+  if (dupError) throw dupError;
+
+  const existente = (existentes || []).find(
+    (row) => normaliza(row.titulo) === normaliza(titulo)
+      && normaliza(row.material) === normaliza(material)
+  );
+  if (existente) return { ...existente, yaExistia: true };
+
+  const precio = datos.precio === null || datos.precio === undefined
+    ? null
+    : Number(datos.precio);
+  const slug = datos.slug
+    ? `${datos.slug}-portafolio`
+    : `${slugify(titulo)}-${Date.now()}`;
+
+  const insert = {
+    titulo,
+    descripcion: datos.descripcion || '',
+    short_description: datos.short_description || null,
+    imagen_principal_url: datos.imagen_principal_url || '',
+    imagen2_url: datos.imagen2_url || '',
+    imagen3_url: datos.imagen3_url || '',
+    categoria_id: categoriaId,
+    material,
+    precio: Number.isFinite(precio) ? precio : null,
+    precio_local: Number.isFinite(precio) ? precio : null,
+    price_offer: datos.price_offer ?? null,
+    moneda: datos.moneda || 'USD',
+    orden: datos.orden ?? 0,
+    is_novedoso: Boolean(datos.is_novedoso),
+    is_ready_to_ship: false,
+    stock_quantity: 0,
+    activo: datos.activo !== false,
+    slug,
+    shipping_info: datos.shipping_info || 'Envíos a todo el Perú por Shalom y Olva Courier.',
+    payment_info: datos.payment_info || 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
+    custom_order_terms: datos.custom_order_terms || 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
+    meta_descripcion: datos.meta_descripcion || '',
+    palabras_clave: datos.palabras_clave || '',
+    weight_grams: datos.weight_grams ?? null,
+    dimensions: datos.dimensions ?? null,
+    process_technique: datos.process_technique ?? null,
+  };
+  if (datos.created_at) insert.created_at = datos.created_at;
+
+  let { data, error } = await supabase.from('productos').insert([insert]).select().single();
+  if (error && insert.created_at) {
+    // Si la tabla no permite fijar created_at, reintenta sin él.
+    delete insert.created_at;
+    ({ data, error } = await supabase.from('productos').insert([insert]).select().single());
+  }
+  if (error) throw error;
+
+  // Copia la relación de material para que la ficha aparezca en los filtros.
+  if (materialId && data?.id) {
+    const { error: relError } = await supabase
+      .from('producto_material')
+      .insert([{ producto_id: data.id, material_id: materialId }]);
+    if (relError && relError.code !== '23505') {
+      console.warn('No se pudo guardar el material de la ficha de portafolio:', relError.message);
+    }
+  }
+
+  return { ...data, yaExistia: false };
+}
+
+// Desde una fila de stock ya existente en Supabase.
+export async function crearFichaPortafolioDesdeWeb(row) {
+  return insertarFichaPortafolio({
+    titulo: row.titulo,
+    categoria_id: row.categoria_id,
+    material: row.material,
+    material_id: row.producto_material?.[0]?.material_id ?? null,
+    descripcion: row.descripcion,
+    short_description: row.short_description,
+    imagen_principal_url: row.imagen_principal_url,
+    imagen2_url: row.imagen2_url,
+    imagen3_url: row.imagen3_url,
+    precio: row.precio_local ?? row.precio,
+    price_offer: row.price_offer,
+    moneda: row.moneda,
+    orden: row.orden,
+    is_novedoso: row.is_novedoso,
+    activo: row.activo !== false,
+    slug: row.slug,
+    shipping_info: row.shipping_info,
+    payment_info: row.payment_info,
+    custom_order_terms: row.custom_order_terms,
+    meta_descripcion: row.meta_descripcion,
+    palabras_clave: row.palabras_clave,
+    weight_grams: row.weight_grams,
+    dimensions: row.dimensions,
+    process_technique: row.process_technique,
+    created_at: row.created_at,
+  });
+}
+
+// Desde una pieza recién creada en el ERP (aún sin foto ni precio).
+export async function crearFichaPortafolioDesdeErp(producto) {
+  return insertarFichaPortafolio({
+    titulo: producto.nombre,
+    categoria: producto.categoria || 'Personalizado',
+    material: producto.material,
+    precio: Number(producto.precio) || null,
+    activo: false,
+  });
+}
+
 // ── Cola de reintentos (Fase 8) ────────────────────────────
 async function encolar(codigo, error) {
   try {
@@ -310,13 +490,12 @@ async function encolar(codigo, error) {
 // No crea publicaciones: eso solo ocurre desde "Enviar a la web".
 export async function sincronizarStockPorCodigo(codigo) {
   const [producto] = await sql`
-    SELECT codigo_usuario, stock_actual, canal_venta
+    SELECT codigo_usuario, stock_actual
     FROM productos_externos
     WHERE codigo_usuario = ${codigo}
     LIMIT 1
   `;
   if (!producto) return { skipped: true, motivo: 'sin_producto' };
-  if (!esCanalWeb(producto.canal_venta)) return { skipped: true, motivo: 'canal' };
 
   const link = await getVinculoPorCodigo(codigo);
   if (!link) return { skipped: true, motivo: 'sin_publicacion' };
@@ -338,7 +517,8 @@ export async function sincronizarStockPorCodigo(codigo) {
     .from('productos')
     .update({
       stock_quantity: qty,
-      is_ready_to_ship: qty > 0,
+      // Sigue siendo stock aunque esté agotado; solo cambia la disponibilidad.
+      is_ready_to_ship: true,
       activo: !estabaOculta,
     })
     .eq('id', link.web_id);
@@ -423,7 +603,8 @@ export async function flushWebSyncPendientes() {
 // Crea una pieza de inventario por cada fila web sin vínculo y guarda
 // el mapa en Neon. No escribe nada en Supabase: ni fotos ni precios.
 export function resumirImportacionWeb(rows = []) {
-  const pendientes = rows.filter((r) => !r.codigo_produccion);
+  // Solo piezas de stock. El portafolio nunca se migra a Neon.
+  const pendientes = rows.filter((r) => r.is_ready_to_ship === true && !r.codigo_produccion);
   const conStock = pendientes.filter((r) => Number(r.stock_quantity) > 0);
   return {
     total: pendientes.length,
@@ -434,7 +615,7 @@ export function resumirImportacionWeb(rows = []) {
 }
 
 export async function importarWebLote(rows = []) {
-  const pendientes = rows.filter((r) => !r.codigo_produccion);
+  const pendientes = rows.filter((r) => r.is_ready_to_ship === true && !r.codigo_produccion);
   const resultado = [];
   const TAMANO = 20;
 

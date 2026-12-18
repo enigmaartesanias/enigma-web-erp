@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
-import { CANALES, CANAL_DEFAULT } from '../../../utils/canalesVenta';
+import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb } from '../../../utils/canalesVenta';
 import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaSave, FaTimes, FaQrcode } from 'react-icons/fa';
@@ -369,9 +369,11 @@ const ProductoEdit = () => {
                                 name="costo"
                                 value={formData.costo}
                                 onChange={handleChange}
-                                disabled={isFromProduction}
-                                className={`w-full px-3 py-2 border rounded-lg text-center text-sm transition-all outline-none ${isFromProduction ? 'bg-gray-50 text-gray-500 border-gray-100 font-mono' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-center text-sm transition-all outline-none focus:ring-1 focus:ring-blue-500"
                             />
+                            {isFromProduction && (
+                                <p className="text-[9px] text-gray-400 mt-1 leading-tight">Puedes corregirlo si el costo de producción quedó mal.</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-[10px] font-bold text-blue-600 uppercase mb-1">Precio Venta</label>
@@ -398,18 +400,20 @@ const ProductoEdit = () => {
                     </div>
 
                     <div className="mt-4 pt-4 border-t border-gray-50">
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Canal de venta</label>
-                        <select
-                            name="canal_venta"
-                            value={formData.canal_venta}
-                            onChange={handleChange}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-1 focus:ring-blue-500 outline-none"
-                        >
-                            {CANALES.map((c) => (
-                                <option key={c.value} value={c.value}>{c.label}</option>
-                            ))}
-                        </select>
-                        <p className="text-[9px] text-gray-400 mt-1">“Solo WhatsApp” no se publica en la web.</p>
+                        <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Publicación</label>
+                        <label className="flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg cursor-pointer text-sm text-gray-700">
+                            <input
+                                type="checkbox"
+                                checked={esCanalWeb(formData.canal_venta)}
+                                onChange={(e) => setFormData((prev) => ({
+                                    ...prev,
+                                    canal_venta: canalDesdeWeb(e.target.checked),
+                                }))}
+                                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-0"
+                            />
+                            Mostrar en la web
+                        </label>
+                        <p className="text-[9px] text-gray-400 mt-1">La pieza siempre queda en el inventario. Marca solo si también va a la web.</p>
                     </div>
                 </div>
 

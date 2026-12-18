@@ -17,17 +17,13 @@ const ProduccionForm = ({
     resetForm,
     onToggleDatePicker
 }) => {
-    const esPedido = formData.tipo_produccion === 'PEDIDO';
+    const esPedido = formData.tipo_produccion === 'PEDIDO' || Boolean(formData.pedido_id);
     const pedidoNumero = String(formData.pedido_id || '').split('-')[0];
     const detallePedido = (formData.nombre_producto || '')
         .replace(/\s*\(PEDIDO\s*#\d+\)\s*$/i, '')
         .trim();
-    const tipoPedido = (formData.tipo_producto || '').trim();
-    const descripcionPedido = detallePedido && tipoPedido && !detallePedido.toLowerCase().includes(tipoPedido.toLowerCase())
-        ? `${tipoPedido} (${detallePedido})`
-        : (detallePedido || tipoPedido || '');
     const resumenPedido = [
-        descripcionPedido,
+        detallePedido || (formData.tipo_producto || '').trim(),
         (formData.metal || '').toLowerCase(),
         formData.cantidad ? `cantidad ${formData.cantidad}` : null,
         pedidoNumero ? `pedido ${pedidoNumero}` : null
@@ -119,7 +115,7 @@ const ProduccionForm = ({
                     {esPedido ? (
                         <div className="space-y-3">
                             <div className="bg-white rounded-lg border border-purple-100 px-3 py-2.5">
-                                <p className="text-sm font-semibold text-gray-800 leading-snug">
+                                <p className="text-sm font-semibold text-gray-800 whitespace-nowrap overflow-hidden text-ellipsis" title={resumenPedido}>
                                     {resumenPedido}
                                 </p>
                             </div>

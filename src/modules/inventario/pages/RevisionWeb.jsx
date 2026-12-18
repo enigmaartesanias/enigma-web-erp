@@ -59,7 +59,7 @@ export default function RevisionWeb() {
         try {
             const [erpRows, webRows, prodRows] = await Promise.all([
                 productosExternosDB.getAll(),
-                getWebProductos(),
+                getWebProductos({ soloStock: true }),
                 produccionDB.getAll(),
             ]);
             setErp(erpRows || []);
@@ -76,7 +76,7 @@ export default function RevisionWeb() {
 
     useEffect(() => { cargar(); }, [cargar]);
 
-    const { webPorCodigo, erpPorCodigo, sinVincular, diferencias, huerfanos } = useMemo(() => {
+    const { webPorCodigo, sinVincular, diferencias, huerfanos } = useMemo(() => {
         const webPorCodigo = new Map();
         const erpPorCodigo = new Map();
         for (const row of web) {
@@ -103,7 +103,7 @@ export default function RevisionWeb() {
                 diferencias.push({ web: row, erp: erpRow, webQty, erpQty });
             }
         }
-        return { webPorCodigo, erpPorCodigo, sinVincular, diferencias, huerfanos };
+        return { webPorCodigo, sinVincular, diferencias, huerfanos };
     }, [erp, web]);
 
     const erpSinWeb = useMemo(
@@ -198,7 +198,7 @@ export default function RevisionWeb() {
 
                 <Section
                     title="1. Piezas del ERP que aún no están en la web"
-                    hint="Marcadas “Solo Web” o “Web + WhatsApp”. Enviar crea un borrador sin foto ni precio público."
+                    hint="Marcadas “Mostrar en la web”. Enviar crea un borrador sin foto ni precio público."
                     count={erpSinWeb.length}
                     tone="amber"
                 >
@@ -227,12 +227,12 @@ export default function RevisionWeb() {
                 </Section>
 
                 <Section
-                    title="2. Piezas de la web sin código de inventario"
-                    hint="Piezas históricas. Al importar se crean con su cantidad actual y canal “Web + WhatsApp”. No se tocan fotos ni precios."
+                    title="2. Piezas de stock de la web sin código de inventario"
+                    hint="Solo piezas de stock. El portafolio no se migra a Neon. Al vincular se crean en el ERP con su cantidad actual."
                     count={sinVincular.length}
                     tone="sky"
                 >
-                    {sinVincular.length === 0 ? <Empty text="Todas las piezas web están vinculadas." /> : (
+                    {sinVincular.length === 0 ? <Empty text="Todas las piezas de stock están vinculadas." /> : (
                         <>
                             <div className="px-4 py-3 bg-white/60 border-b border-black/5 flex flex-wrap items-center justify-between gap-2">
                                 <div className="text-[11px] text-sky-900">
@@ -391,7 +391,7 @@ export default function RevisionWeb() {
                             <ul className="text-[11px] text-gray-500 space-y-1 list-disc pl-4">
                                 <li>Se crea una pieza de inventario por cada fila sin código.</li>
                                 <li>Cantidad = la que hoy muestra la web; las demás quedan en 0.</li>
-                                <li>Canal: “Web + WhatsApp”. Precio tomado de la web.</li>
+                                <li>Canal: “En web”. Precio tomado de la web.</li>
                                 <li>No se modifican fotos, precios ni categorías del catálogo.</li>
                             </ul>
                         </div>

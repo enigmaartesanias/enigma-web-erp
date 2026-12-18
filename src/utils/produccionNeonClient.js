@@ -28,15 +28,18 @@ export const produccionDB = {
         p.nombre_cliente,
         p.precio_total as precio_venta_pedido,
         pt.mano_de_obra as costo_mano_obra,
+        COALESCE(d.precio_unitario, pt.precio_venta_unitario, 0) as precio_venta_unitario_efectivo,
         ((COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0)) / CASE WHEN pt.cantidad > 0 THEN pt.cantidad ELSE 1 END) as costo_total_unitario,
         (COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0)) as costo_total_produccion,
         CASE 
-          WHEN p.precio_total IS NOT NULL THEN 
-            p.precio_total - (COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0))
+          WHEN COALESCE(d.precio_unitario, pt.precio_venta_unitario, 0) > 0 THEN 
+            (COALESCE(d.precio_unitario, pt.precio_venta_unitario, 0) * CASE WHEN pt.cantidad > 0 THEN pt.cantidad ELSE 1 END)
+            - (COALESCE(pt.costo_materiales, 0) + COALESCE(pt.mano_de_obra, 0) + COALESCE(pt.costo_herramientas, 0) + COALESCE(pt.otros_gastos, 0) + COALESCE(pt.costo_insumos_extra, 0))
           ELSE NULL
         END as ganancia_estimada_pedido
       FROM produccion_taller pt
       LEFT JOIN pedidos p ON pt.pedido_id = p.id_pedido
+      LEFT JOIN detalles_pedido d ON d.id_detalle = pt.detalle_pedido_id
       ORDER BY pt.fecha_produccion DESC, pt.created_at DESC
     `;
 
@@ -63,6 +66,9 @@ export const produccionDB = {
       horas_trabajo_real: parseFloat(p.horas_trabajo_real) || 0,
       costo_total_unitario: parseFloat(p.costo_total_unitario) || 0,
       costo_total_produccion: parseFloat(p.costo_total_produccion) || 0,
+      detalle_pedido_id: p.detalle_pedido_id || null,
+      precio_venta_unitario: parseFloat(p.precio_venta_unitario_efectivo) || 0,
+      ganancia_estimada_pedido: p.ganancia_estimada_pedido != null ? parseFloat(p.ganancia_estimada_pedido) || 0 : null,
       precio_sugerido: parseFloat(p.precio_sugerido) || 0,
       complejidad: p.complejidad || 'Media',
       motivo_anulacion: p.motivo_anulacion || '',
@@ -123,7 +129,8 @@ export const produccionDB = {
 
   async create(data) {
     const {
-      pedido_id, tipo_produccion, metal, tipo_producto,
+      pedido_id, detalle_pedido_id, precio_venta_unitario,
+      tipo_produccion, metal, tipo_producto,
       nombre_producto, cantidad, costo_materiales,
       mano_de_obra, costo_herramientas, otros_gastos,
       estado_produccion, observaciones, codigo_producto
@@ -141,7 +148,8 @@ export const produccionDB = {
 
     const [newProduccion] = await sql`
       INSERT INTO produccion_taller(
-        pedido_id, tipo_produccion, metal, tipo_producto,
+        pedido_id, detalle_pedido_id, precio_venta_unitario,
+        tipo_produccion, metal, tipo_producto,
         nombre_producto, cantidad, costo_materiales,
         mano_de_obra, costo_herramientas, otros_gastos, costo_insumos_extra,
         estado_produccion, observaciones, codigo_producto,
@@ -150,7 +158,8 @@ export const produccionDB = {
         peso_material_gramos, horas_trabajo_real, es_bisuteria,
         costo_empaque, costo_envio_asumido, sueldo_hora_objetivo
       ) VALUES(
-        ${pedido_id || null}, ${tipo_produccion}, ${metal}, ${tipo_producto},
+        ${pedido_id || null}, ${detalle_pedido_id || null}, ${precio_venta_unitario || 0},
+        ${tipo_produccion}, ${metal}, ${tipo_producto},
         ${nombre_producto}, ${cantidad}, ${costo_materiales || 0},
         ${mano_de_obra || 0}, ${costo_herramientas || 0}, ${otros_gastos || 0}, ${data.costo_insumos_extra || 0},
         ${estado_produccion}, ${observaciones}, ${codigo_producto},
@@ -178,6 +187,8 @@ export const produccionDB = {
         costo_herramientas = ${produccionData.costo_herramientas || 0},
         otros_gastos = ${produccionData.otros_gastos || 0},
         costo_insumos_extra = COALESCE(${produccionData.costo_insumos_extra ?? null}, costo_insumos_extra),
+        detalle_pedido_id = COALESCE(${produccionData.detalle_pedido_id ?? null}, detalle_pedido_id),
+        precio_venta_unitario = COALESCE(${produccionData.precio_venta_unitario ?? null}, precio_venta_unitario),
         estado_produccion = ${produccionData.estado_produccion},
         observaciones = ${produccionData.observaciones || ''},
         codigo_producto = COALESCE(${produccionData.codigo_producto}, codigo_producto),
@@ -206,6 +217,7 @@ export const produccionDB = {
         costo_materiales = ${data.costo_materiales || 0},
         mano_de_obra = ${data.mano_de_obra || 0},
         costo_herramientas = ${data.costo_herramientas || 0},
+        precio_venta_unitario = COALESCE(${data.precio_venta_unitario ?? null}, precio_venta_unitario),
         precio_sugerido = ${data.precio_sugerido || 0},
         merma_porcentaje = ${data.merma_porcentaje || 0},
         costo_merma = ${data.costo_merma || 0}
@@ -263,13 +275,27 @@ export const produccionDB = {
   // ========================================
 
   async getPedidosPendientes() {
+    const normalizar = (v) => String(v || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().trim();
+    const contieneTipo = (nombre, tipo) => {
+      if (!tipo) return false;
+      const idx = nombre.indexOf(tipo);
+      if (idx === -1) return false;
+      const antes = idx === 0 || !/[a-z0-9]/.test(nombre[idx - 1]);
+      const fin = idx + tipo.length;
+      const despues = fin === nombre.length || !/[a-z0-9]/.test(nombre[fin]);
+      return antes && despues;
+    };
+
+    const tiposCatalogo = await sql`SELECT nombre FROM tipos_producto ORDER BY nombre`;
     const productos = await sql`
       SELECT
         p.id_pedido,
         p.nombre_cliente,
         p.telefono,
-        COALESCE(NULLIF(TRIM(d.metal), ''), p.metal) AS metal,
-        COALESCE(NULLIF(TRIM(d.tipo_producto), ''), p.tipo_producto) AS tipo_producto,
+        TRIM(d.metal) AS metal,
+        d.tipo_producto AS tipo_producto_detalle,
         p.fecha_pedido,
         d.id_detalle,
         d.nombre_producto,
@@ -290,8 +316,26 @@ export const produccionDB = {
       ORDER BY p.fecha_pedido DESC, d.id_detalle
     `;
 
-    return productos.map(prod => ({
+    const tipos = (tiposCatalogo || [])
+      .map(t => ({ nombre: t.nombre, norm: normalizar(t.nombre) }))
+      .filter(t => t.norm)
+      .sort((a, b) => b.norm.length - a.norm.length);
+
+    const resolverTipoProducto = (nombreProducto, tipoDetalle) => {
+      const nombre = normalizar(nombreProducto);
+      const detalleNorm = normalizar(tipoDetalle);
+      const tipoPorNombre =
+        tipos.find(t => nombre.startsWith(t.norm)) ||
+        tipos.find(t => contieneTipo(nombre, t.norm));
+      // El tipo guardado en el detalle manda solo si concuerda con la descripción.
+      if (detalleNorm && contieneTipo(nombre, detalleNorm)) return String(tipoDetalle).trim();
+      if (tipoPorNombre) return tipoPorNombre.nombre;
+      return String(tipoDetalle || '').trim();
+    };
+
+    return productos.map(({ tipo_producto_detalle, ...prod }) => ({
       ...prod,
+      tipo_producto: resolverTipoProducto(prod.nombre_producto, tipo_producto_detalle),
       cantidad: parseInt(prod.cantidad) || 1,
       precio_unitario: parseFloat(prod.precio_unitario) || 0
     }));

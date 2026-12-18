@@ -972,7 +972,7 @@ const Pedidos = () => {
                         <div className="space-y-2 text-[11px] text-gray-600 font-medium px-1">
                             <div className="flex justify-between">
                                 <span>Subtotal Joyas</span>
-                                <span className="text-base font-semibold text-gray-800">S/ {calculos.precio_total_sin_igv.toFixed(2)}</span>
+                                <span className="text-base font-bold text-gray-800">S/ {calculos.precio_total_sin_igv.toFixed(2)}</span>
                             </div>
 
                             {formData.requiere_envio && formData.tipo_envio === 'cobro' && parseFloat(formData.costo_envio) > 0 && (
@@ -990,19 +990,19 @@ const Pedidos = () => {
 
                             <div className="flex justify-between items-end pt-3 border-t border-dashed border-gray-200 mt-2">
                                 <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Total Pedido</span>
-                                <span className="text-base font-black text-gray-900">S/ {calculos.precio_total.toFixed(2)}</span>
+                                <span className="text-base font-bold text-gray-900">S/ {calculos.precio_total.toFixed(2)}</span>
                             </div>
                         </div>
 
                         {/* Fila de Método de pago y Adelanto */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div className="bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
-                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Método de pago</label>
+                            <div className="bg-gray-50 rounded-xl px-3 py-3 border border-gray-200">
+                                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-3">Método de pago</label>
                                 <select
                                     name="forma_pago"
                                     value={formData.forma_pago}
                                     onChange={handleChange}
-                                    className="w-full h-8 bg-transparent text-sm font-bold text-gray-800 border-none focus:ring-0 p-0 cursor-pointer"
+                                    className="w-full h-10 bg-transparent text-sm font-bold text-gray-800 border-none focus:ring-0 p-0 cursor-pointer"
                                 >
                                     {METODOS_PAGO.map(m => (
                                         <option key={m} value={m}>{m}</option>
@@ -1010,9 +1010,9 @@ const Pedidos = () => {
                                 </select>
                             </div>
 
-                            <div className="bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
-                                <div className="flex justify-between items-center mb-2 gap-2">
-                                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Adelanto o cancelación</label>
+                            <div className="bg-gray-50 rounded-xl px-3 py-3 border border-gray-200">
+                                <div className="flex justify-between items-center mb-3 gap-2">
+                                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Adelanto o cancelación</label>
                                     {editingId && puedeEditarAdelanto && (
                                         <span className="text-xs text-emerald-600 font-semibold whitespace-nowrap">Editable</span>
                                     )}
@@ -1028,7 +1028,7 @@ const Pedidos = () => {
                                     value={formData.monto_a_cuenta}
                                     onChange={handleChange}
                                     readOnly={!puedeEditarAdelanto}
-                                    className={`w-full h-8 bg-transparent text-right text-base font-black border-none focus:ring-0 p-0 ${!puedeEditarAdelanto ? 'text-gray-500 cursor-not-allowed' : 'text-green-600 placeholder:text-gray-300'}`}
+                                    className={`w-full h-10 bg-transparent text-right text-base font-black border-none focus:ring-0 px-1 ${!puedeEditarAdelanto ? 'text-gray-500 cursor-not-allowed' : 'text-green-600 placeholder:text-gray-300'}`}
                                     placeholder="0.00"
                                 />
                             </div>
@@ -1046,7 +1046,7 @@ const Pedidos = () => {
                         {!calculos.cancelado ? (
                             <div className="flex justify-between items-center bg-red-50 rounded-lg p-3 border border-red-100">
                                 <span className="text-[11px] font-bold text-red-600 uppercase tracking-widest">Saldo Pendiente</span>
-                                <span className="text-base font-black text-red-600">S/ {calculos.monto_saldo.toFixed(2)}</span>
+                                <span className="text-base font-bold text-red-600">S/ {calculos.monto_saldo.toFixed(2)}</span>
                             </div>
                         ) : (
                             <div className="flex justify-center items-center bg-green-50 rounded-lg p-3 border border-green-200 text-green-700 gap-2 shadow-sm">
@@ -1185,9 +1185,9 @@ const Pedidos = () => {
                                         )}
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Fecha</th>
                                         <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Cliente</th>
-                                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-24 md:w-28">Producto</th>
+                                        <th className="px-2 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-20 md:w-24">Producto</th>
                                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Total</th>
-                                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Pago</th>
+                                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Adelanto</th>
                                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Saldo</th>
                                         <th className="hidden md:table-cell px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Producción</th>
                                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">Acciones</th>
@@ -1247,10 +1247,10 @@ const Pedidos = () => {
                                                     <div className="flex items-center justify-end gap-1.5">
                                                         <button
                                                             onClick={principal.onClick}
-                                                            className={`inline-flex items-center gap-1 rounded-lg font-bold text-white transition-colors ${principal.compact ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1'} ${principal.btnClass}`}
+                                                            className={`inline-flex items-center gap-1 rounded-lg font-bold text-white transition-colors ${principal.compact ? 'px-1 py-0 text-[11px]' : 'px-2 py-1'} ${principal.btnClass}`}
                                                             title={principal.label}
                                                         >
-                                                            <principal.Icon size={principal.compact ? 10 : 11} />
+                                                            <principal.Icon size={principal.compact ? 9 : 11} />
                                                             {principal.label}
                                                         </button>
                                                         <button
@@ -1283,7 +1283,7 @@ const Pedidos = () => {
                                                         ● {estadoProduccionTexto(pedido)}
                                                     </span>
                                                 </td>
-                                                <td className="px-4 py-4 text-sm text-gray-600">
+                                                <td className="px-2 py-4 text-sm text-gray-600">
                                                     {(() => {
                                                         const pendientes = pedido.detalles_pendientes || [];
                                                         const piezasPendientes = pendientes.reduce((acc, d) => acc + (parseInt(d.cantidad) || 0), 0);
@@ -1331,10 +1331,10 @@ const Pedidos = () => {
                                                     <div className="flex items-center justify-end gap-1.5">
                                                         <button
                                                             onClick={principal.onClick}
-                                                            className={`inline-flex items-center gap-1 rounded-lg font-bold text-white transition-colors ${principal.compact ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1'} ${principal.btnClass}`}
+                                                            className={`inline-flex items-center gap-1 rounded-lg font-bold text-white transition-colors ${principal.compact ? 'px-1 py-0 text-[11px]' : 'px-2 py-1'} ${principal.btnClass}`}
                                                             title={principal.label}
                                                         >
-                                                            <principal.Icon size={principal.compact ? 10 : 11} />
+                                                            <principal.Icon size={principal.compact ? 9 : 11} />
                                                             {principal.label}
                                                         </button>
                                                         <button

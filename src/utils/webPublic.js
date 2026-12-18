@@ -17,14 +17,25 @@ export const estadoPublicacion = (producto) => {
 export const esVisibleEnWeb = (producto) =>
   producto?.activo !== false && estadoPublicacion(producto) !== 'borrador';
 
+// Visible en catálogo / portafolio: modelos de referencia, sin stock.
+export const esPortafolio = (producto) =>
+  producto?.activo !== false && producto?.is_ready_to_ship !== true;
+
+// Pieza física disponible o agotada: pertenece a la sección de stock.
+export const esStock = (producto) =>
+  producto?.activo !== false && producto?.is_ready_to_ship === true;
+
 // Visible en "Stock Actual" / entrega inmediata.
 export const esStockInmediato = (producto) =>
-  esVisibleEnWeb(producto) &&
+  esStock(producto) &&
   estadoPublicacion(producto) === 'publicado' &&
   Number(producto?.stock_quantity) > 0;
 
 export const filtrarVisibles = (productos = []) =>
   productos.filter(esVisibleEnWeb);
+
+export const filtrarPortafolio = (productos = []) =>
+  productos.filter(esPortafolio);
 
 export const filtrarStockInmediato = (productos = []) =>
   productos.filter(esStockInmediato);

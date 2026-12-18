@@ -52,11 +52,16 @@ const StockPage = () => {
                     .from('productos')
                     .select('*, categorias(nombre), producto_material(materiales(nombre))')
                     .eq('activo', true)
+                    .eq('is_ready_to_ship', true)
                     .gt('stock_quantity', 0)
                     .order('id', { ascending: false });
 
                 if (queryError) throw queryError;
-                setProducts((data || []).filter(esStockInmediato));
+                setProducts(
+                    (data || [])
+                        .filter((p) => (p.canal || 'web') === 'web')
+                        .filter(esStockInmediato)
+                );
             } catch (err) {
                 console.error('Error al cargar piezas en stock:', err);
                 setError(err.message || 'No se pudieron cargar los productos en stock.');
@@ -75,19 +80,6 @@ const StockPage = () => {
             return prod.producto_material[0]?.materiales?.nombre || '';
         }
         return prod.categorias?.nombre || '';
-    };
-
-    const getStockQty = (prod) => {
-        const qty = Number(prod.stock_quantity);
-        return Number.isFinite(qty) && qty > 0 ? qty : null;
-    };
-
-    const getWhatsAppUrl = (prod) => {
-        const whatsappNumber = import.meta.env.VITE_WHATSAPP_PHONE || '51960282376';
-        const precio = prod.price_offer && Number(prod.price_offer) > 0 ? prod.price_offer : prod.precio;
-        const precioStr = precio ? Number(precio).toFixed(2) : 'Consultar';
-        const mensaje = `Hola Enigma, deseo adquirir la pieza en Stock Inmediato "${prod.titulo}" (S/ ${precioStr}).`;
-        return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(mensaje)}`;
     };
 
     const availableMetals = useMemo(() => {

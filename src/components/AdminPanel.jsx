@@ -1,15 +1,39 @@
 // src/components/AdminPanel.jsx
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen, FileText } from 'lucide-react';
+import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen, FileText, Boxes } from 'lucide-react';
 
 import logoBlanco from '../assets/logo-blanco.png';
 
 const AdminPanel = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const [pendientes, setPendientes] = useState({ portafolio: 0, stock: 0 });
+
+  useEffect(() => {
+    let activo = true;
+    const cargarPendientes = async () => {
+      try {
+        const { data } = await supabase
+          .from('productos')
+          .select('is_ready_to_ship, activo, imagen_principal_url');
+        if (!activo) return;
+        const rows = data || [];
+        setPendientes({
+          portafolio: rows.filter((p) => p.is_ready_to_ship !== true
+            && (p.activo === false || !p.imagen_principal_url)).length,
+          stock: rows.filter((p) => p.is_ready_to_ship === true
+            && (p.activo === false || !p.imagen_principal_url)).length,
+        });
+      } catch {
+        // El aviso es opcional; no bloquea el panel.
+      }
+    };
+    cargarPendientes();
+    return () => { activo = false; };
+  }, []);
 
   if (loading) {
     return (
@@ -40,10 +64,19 @@ const AdminPanel = () => {
     },
     {
       to: '/admin/productos',
-      title: 'Catálogo de Productos',
-      desc: 'Gestiona precios, imágenes, stock y descripciones.',
+      title: 'Portafolio Web',
+      desc: 'Modelos de referencia y pedidos a medida.',
       icon: ShoppingBag,
-      accent: '#34D399'
+      accent: '#34D399',
+      badge: pendientes.portafolio ? `${pendientes.portafolio} pendientes` : null
+    },
+    {
+      to: '/admin/stock',
+      title: 'Productos en Stock',
+      desc: 'Piezas físicas, cantidad y disponibilidad.',
+      icon: Boxes,
+      accent: '#38BDF8',
+      badge: pendientes.stock ? `${pendientes.stock} pendientes` : null
     },
     {
       to: '/admin/andru-donalds',
@@ -147,7 +180,7 @@ const AdminPanel = () => {
 
         {/* Main Grid */}
         <main className="px-4 max-w-md mx-auto space-y-2.5">
-          {cards.map(({ to, title, desc, icon: Icon, accent }) => (
+          {cards.map(({ to, title, desc, icon: Icon, accent, badge }) => (
             <Link
               key={to}
               to={to}
@@ -167,7 +200,14 @@ const AdminPanel = () => {
                   <p className="text-xs text-gray-400 truncate mt-0.5">{desc}</p>
                 </div>
               </div>
-              <ChevronRight size={16} className="text-gray-600 group-hover:text-orange-400 flex-shrink-0 ml-2 transition-colors" />
+              <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                {badge && (
+                  <span className="text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                    {badge}
+                  </span>
+                )}
+                <ChevronRight size={16} className="text-gray-600 group-hover:text-orange-400 transition-colors" />
+              </div>
             </Link>
           ))}
         </main>

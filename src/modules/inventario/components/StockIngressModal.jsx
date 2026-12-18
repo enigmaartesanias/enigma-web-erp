@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
-import { CANALES, CANAL_DEFAULT } from '../../../utils/canalesVenta';
+import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb } from '../../../utils/canalesVenta';
 import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaTimes, FaBoxOpen, FaSpinner, FaSyncAlt, FaCheck } from 'react-icons/fa';
@@ -264,18 +264,20 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                     </div>
 
                     <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                            Canal de venta
+                        <label className="flex items-start gap-2 px-3 py-2.5 border border-gray-300 rounded-xl cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={esCanalWeb(canal)}
+                                onChange={(e) => setCanal(canalDesdeWeb(e.target.checked))}
+                                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-0"
+                            />
+                            <span>
+                                <span className="block text-xs font-bold text-gray-800">Mostrar en la web</span>
+                                <span className="block text-[10px] text-gray-500 leading-tight">
+                                    La pieza siempre entra al inventario. Márcalo si también va a la web.
+                                </span>
+                            </span>
                         </label>
-                        <select
-                            value={canal}
-                            onChange={(e) => setCanal(e.target.value)}
-                            className={`${inputBase} border-gray-300`}
-                        >
-                            {CANALES.map((c) => (
-                                <option key={c.value} value={c.value}>{c.label}</option>
-                            ))}
-                        </select>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">

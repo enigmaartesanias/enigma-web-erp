@@ -5,7 +5,7 @@ import toast, { Toaster } from 'react-hot-toast';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
-import { CANALES, CANAL_DEFAULT, etiquetaCanal } from '../../../utils/canalesVenta';
+import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb, etiquetaCanal } from '../../../utils/canalesVenta';
 import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 
 const hoy = () => {
@@ -263,20 +263,17 @@ export default function StockInicial() {
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
-                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                            Canal de venta
+                        <label className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg cursor-pointer text-xs font-medium text-gray-700 bg-white">
+                            <input
+                                type="checkbox"
+                                checked={esCanalWeb(form.canal_venta)}
+                                onChange={(e) => setField('canal_venta', canalDesdeWeb(e.target.checked))}
+                                className="h-3.5 w-3.5 rounded border-gray-300 text-gray-900 focus:ring-0"
+                            />
+                            Mostrar en la web
                         </label>
-                        <select
-                            value={form.canal_venta}
-                            onChange={(e) => setField('canal_venta', e.target.value)}
-                            className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-1 focus:ring-gray-400"
-                        >
-                            {CANALES.map((c) => (
-                                <option key={c.value} value={c.value}>{c.label}</option>
-                            ))}
-                        </select>
                         <span className="text-[10px] text-gray-400">
-                            “Solo WhatsApp” no se publica en la web.
+                            Todo entra al inventario. Marca solo si también va a la web.
                         </span>
                     </div>
 

@@ -26,6 +26,9 @@ dist-ssr
 # Firebase cache
 .firebase/
 
+# Worker dev logs
+worker/.dev-logs/
+
 # Env
 .env
 .env.local

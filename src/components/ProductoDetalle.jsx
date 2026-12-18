@@ -443,6 +443,22 @@ const ProductoDetalle = () => {
                         </button>
                     </div>
 
+                    <div className="flex items-center gap-2 -mt-4">
+                        <span
+                            className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] px-2.5 py-1 rounded-full border ${
+                                producto.is_ready_to_ship
+                                    ? (Number(producto.stock_quantity) > 0
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : 'bg-stone-100 text-stone-600 border-stone-200')
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                        >
+                            {producto.is_ready_to_ship
+                                ? (Number(producto.stock_quantity) > 0 ? 'Disponible en stock' : 'Agotado')
+                                : 'Hecho a pedido'}
+                        </span>
+                    </div>
+
                     {/* 2. Bloque de Precio con soporte de Oferta (Oferta arriba destacada, precio regular abajo tachado) */}
                     <div className="space-y-2">
                         {tieneOferta ? (

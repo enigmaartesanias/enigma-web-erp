@@ -14,8 +14,9 @@ redacta explicaciones, no inventa cifras y no completa datos vacíos.
 Teléfono / navegador
   └─ React (PWA)  ── POST /ask + token Supabase ──▶  Cloudflare Worker
                                                       ├─ valida token (Supabase)
-                                                      ├─ genera SQL (OpenRouter)
-                                                      ├─ valida SQL (una sola consulta)
+                                                      ├─ parser local de filtros (sin IA)
+                                                      ├─ si no entiende: IA devuelve solo filtros JSON
+                                                      ├─ consultas fijas parametrizadas + validateSql
                                                       └─ ejecuta en Neon (rol lectura)
                                                             └─ JSON: columnas, filas, avisos
 ```
@@ -25,22 +26,28 @@ Teléfono / navegador
 1. El usuario escribe la pregunta en la terminal y pulsa enviar.
 2. El frontend toma la sesión de Supabase y llama `POST /ask` con `Authorization: Bearer`.
 3. El Worker verifica el token contra `SUPABASE_URL/auth/v1/user`.
-4. El Worker arma el prompt con el esquema, reglas de negocio y avisos de campos vacíos,
-   y pide al modelo un JSON `{"tipo":"sql"|"falta", ...}`.
-5. `validateSql` rechaza todo lo que no sea un único `SELECT`/`WITH...SELECT`, prohíbe
+4. El Worker intenta el parser local de filtros (sin IA). Si lo entiende, usa
+   `consultas.js` con SQL fija y parametrizada.
+5. Si no lo entiende, pide a OpenRouter únicamente un JSON de filtros (nunca SQL), lo
+   valida contra el catálogo y lo pasa por `consultas.js`. Si no encaja en una intención
+   permitida, responde `tipo: "falta"`.
+6. `validateSql` rechaza todo lo que no sea un único `SELECT`/`WITH...SELECT`, prohíbe
    escrituras, DDL, comentarios, catálogos del sistema y fuerza `LIMIT 200`.
-6. El SQL se ejecuta en Neon con el rol `erp_lectura` (solo `SELECT`, timeout 5 s).
-7. La respuesta vuelve como `{ columns, rows, rowCount, avisos, sql }`. La UI muestra el
-   dato, el número de filas y los avisos si falta información.
-8. Si la pregunta es ambigua o falta un dato clave, el modelo responde `tipo: falta` y la
-   UI muestra `[FALTA DATO]: ...`.
+7. El SQL se ejecuta en Neon con el rol `erp_lectura` (solo `SELECT`, timeout 5 s).
+8. La respuesta vuelve como `{ columns, rows, rowCount, avisos, sql, modelo }`. La UI
+   muestra el dato, el número de filas y los avisos si falta información.
+9. Las preguntas ambiguas o fuera de las intenciones permitidas responden `tipo: falta`
+   y la UI muestra `[FALTA DATO]: ...`.
+
+Para volver al método anterior (la IA genera SQL), poner `USAR_SQL_IA = "true"` en
+`worker/wrangler.toml`; por defecto está en `"false"`.
 
 ## Servicios utilizados
 
 | Servicio | Para qué | Plan |
 |---|---|---|
 | **Cloudflare Workers** | Ejecuta el Worker `enigma-terminal` con HTTPS | Gratis (100k req/día) |
-| **OpenRouter** | Modelo que traduce la pregunta a SQL | Gratis: `nvidia/nemotron-3-ultra-550b-a55b:free` |
+| **OpenRouter** | Respaldo: traduce preguntas no reconocidas solo a filtros JSON (o SQL si `USAR_SQL_IA=true`) | Gratis: `nvidia/nemotron-3-ultra-550b-a55b:free` |
 | **Neon (PostgreSQL 17)** | Base de datos del ERP, consultada en solo lectura | El que ya usa el ERP |
 | **Supabase** | Login del ERP y validación del token | El que ya usa el ERP |
 | **Firebase Hosting** | Publica el build del ERP (incluida `/terminal`) | El que ya usa el ERP |
@@ -71,12 +78,15 @@ Detalles de la UI:
 
 | Archivo | Función |
 |---|---|
-| `worker/src/index.js` | Auth, CORS, llamada a OpenRouter con reintentos, ejecución en Neon |
-| `worker/src/prompt.js` | Esquema de las 4 tablas, reglas de negocio, formato de respuesta |
+| `worker/src/index.js` | Auth, CORS, parser local, respaldo IA de filtros, ejecución en Neon |
+| `worker/src/catalogo.js` | Metales, categorías, sinónimos, meses y estados reales |
+| `worker/src/parser.js` | Parser local puro y validación de filtros de la IA |
+| `worker/src/consultas.js` | SQL fija y parametrizada por intención, avisos de filtros |
+| `worker/src/prompt.js` | Prompt de filtros y prompt legado (si `USAR_SQL_IA=true`) |
 | `worker/src/validateSql.js` | Validación del SQL y `LIMIT 200` |
 | `worker/dev-server.mjs` | Servidor local en `localhost:8787` sin wrangler |
 | `worker/wrangler.toml` | Nombre, modelo, orígenes permitidos, `workers_dev` |
-| `worker/test/e2e.mjs` | 28 pruebas: validador, permisos, preguntas reales, auth |
+| `worker/test/e2e.mjs` | 33 pruebas: validador, permisos, parser local contra base, faltas, auth |
 
 Variables y secretos (nunca en el repositorio): `DATABASE_URL` (rol `erp_lectura`),
 `OPENROUTER_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`. En local van en
@@ -198,9 +208,10 @@ ampliar después.
 - **Tiempos de espera:** la terminal cancela la petición a los 60 s y el Worker corta el
   procesamiento a los 45 s. Si ocurre, aparece un botón "Reintentar" con la misma
   pregunta. Los errores de red ya no muestran "Failed to fetch".
-- `fecha_pedido` puede mostrarse como `2026-11-30T01:39:34.700Z`; conviene formatear fechas
-  como `YYYY-MM-DD` desde el prompt (Fase 3).
-- Fase 3 pendiente: batería de preguntas reales y ajuste fino del prompt.
+- Fechas: el parser local devuelve `YYYY-MM-DD` en pedidos por cliente; el modo legado
+  (`USAR_SQL_IA=true`) depende del prompt y puede devolver `fecha_pedido` con hora.
+- Fase 3 completada: `worker/test/e2e.mjs` compara las preguntas locales contra consultas
+  directas a la base. Pendiente: desplegar el Worker cuando se confirme.
 - El ERP ya no usa `neondb_owner` en el navegador: desde el 7/12/2026 usa `erp_app`
   (DML sin DDL). La clave del owner fue rotada. Pendiente: migrar las consultas al Worker
   para que el navegador no tenga ninguna credencial.

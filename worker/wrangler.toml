@@ -18,6 +18,8 @@ MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 # Para agregar respaldo pagado, separa con coma (se intenta en orden):
 # MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free,deepseek/deepseek-v4.1-flash-1017"
 ALLOWED_ORIGINS = "https://artesaniasenigma.com,https://www.artesaniasenigma.com,https://aldoartesanias.web.app,https://aldoartesanias.firebaseapp.com"
+# true = método anterior: la IA genera SQL. Por defecto solo devuelve filtros.
+USAR_SQL_IA = "false"
 
 [observability]
 enabled = true

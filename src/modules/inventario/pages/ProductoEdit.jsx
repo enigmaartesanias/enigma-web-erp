@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
-import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb } from '../../../utils/canalesVenta';
 import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaSave, FaTimes, FaQrcode } from 'react-icons/fa';
@@ -28,7 +27,6 @@ const ProductoEdit = () => {
         precio_adicional: '',
         lote: '',
         origen: 'COMPRA',
-        canal_venta: CANAL_DEFAULT,
         produccion_id: null
     });
 
@@ -74,7 +72,6 @@ const ProductoEdit = () => {
                     precio_adicional: productData.precio_adicional || '',
                     lote: productData.lote || '',
                     origen: productData.origen || 'COMPRA',
-                    canal_venta: productData.canal_venta || CANAL_DEFAULT,
                     produccion_id: productData.produccion_id || null
                 });
             } else {
@@ -399,22 +396,6 @@ const ProductoEdit = () => {
                         />
                     </div>
 
-                    <div className="mt-4 pt-4 border-t border-gray-50">
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Publicación</label>
-                        <label className="flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg cursor-pointer text-sm text-gray-700">
-                            <input
-                                type="checkbox"
-                                checked={esCanalWeb(formData.canal_venta)}
-                                onChange={(e) => setFormData((prev) => ({
-                                    ...prev,
-                                    canal_venta: canalDesdeWeb(e.target.checked),
-                                }))}
-                                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-0"
-                            />
-                            Mostrar en la web
-                        </label>
-                        <p className="text-[9px] text-gray-400 mt-1">La pieza siempre queda en el inventario. Marca solo si también va a la web.</p>
-                    </div>
                 </div>
 
                 <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">

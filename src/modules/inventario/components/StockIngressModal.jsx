@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
-import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb } from '../../../utils/canalesVenta';
 import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaTimes, FaBoxOpen, FaSpinner, FaSyncAlt, FaCheck } from 'react-icons/fa';
@@ -28,7 +27,6 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
     const [cantidad, setCantidad] = useState(item?.cantidad || 1);
     const [precio, setPrecio] = useState(precioSugerido);
     const [costo, setCosto] = useState(costoProduccion || '');
-    const [canal, setCanal] = useState(CANAL_DEFAULT);
     const [notas, setNotas] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -102,7 +100,6 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                 produccionId: item.id_produccion,
                 referenciaTipo: 'PRODUCCION',
                 referenciaId: String(item.id_produccion),
-                canalVenta: canal,
                 notas: notas.trim() || null,
             });
 
@@ -261,23 +258,6 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                                 />
                             </div>
                         </div>
-                    </div>
-
-                    <div>
-                        <label className="flex items-start gap-2 px-3 py-2.5 border border-gray-300 rounded-xl cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={esCanalWeb(canal)}
-                                onChange={(e) => setCanal(canalDesdeWeb(e.target.checked))}
-                                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-0"
-                            />
-                            <span>
-                                <span className="block text-xs font-bold text-gray-800">Mostrar en la web</span>
-                                <span className="block text-[10px] text-gray-500 leading-tight">
-                                    La pieza siempre entra al inventario. Márcalo si también va a la web.
-                                </span>
-                            </span>
-                        </label>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">

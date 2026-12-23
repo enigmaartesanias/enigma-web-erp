@@ -57,7 +57,6 @@ const DEFAULT_FORM_DATA = {
     dimensions: '',
     process_technique: '',
     estado_publicacion: 'borrador',
-    canal: 'web',
     shipping_info: 'Envíos a todo el Perú por Shalom y Olva Courier.',
     payment_info: 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
     custom_order_terms: 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
@@ -87,7 +86,6 @@ const ProductoStockAdmin = () => {
     const [filterCategory, setFilterCategory] = useState('');
     const [filterMaterial, setFilterMaterial] = useState('');
     const [filterStatus, setFilterStatus] = useState('all');
-    const [filterCanal, setFilterCanal] = useState('all');
 
     // Paginación y ordenamiento (por defecto: último producto ingresado arriba)
     const [currentPage, setCurrentPage] = useState(1);
@@ -381,9 +379,6 @@ const ProductoStockAdmin = () => {
             delete formDataToSend.estado_publicacion;
             delete formDataToSend.fecha_publicacion;
 
-            // Si la web todavía no tiene la columna canal, no la enviamos.
-            if (editingProducto.canal === undefined) delete formDataToSend.canal;
-
             // ERP manda en las piezas vinculadas: nombre, material, categoría y cantidad.
             if (esVinculado) {
                 delete formDataToSend.titulo;
@@ -477,7 +472,6 @@ const ProductoStockAdmin = () => {
             is_ready_to_ship: producto.is_ready_to_ship ?? false,
             stock_quantity: producto.stock_quantity ?? 0,
             estado_publicacion: producto.estado_publicacion || 'publicado',
-            canal: producto.canal || 'web',
             weight_grams: producto.weight_grams !== null && producto.weight_grams !== undefined ? producto.weight_grams : '',
             dimensions: producto.dimensions || '',
             process_technique: producto.process_technique || '',
@@ -518,9 +512,8 @@ const ProductoStockAdmin = () => {
         const matchesStatus = filterStatus === 'all' ? true :
             filterStatus === 'active' ? producto.activo :
                 !producto.activo;
-        const matchesCanal = filterCanal === 'all' ? true : (producto.canal || 'web') === filterCanal;
 
-        return matchesSearch && matchesCategory && matchesMaterial && matchesStatus && matchesCanal;
+        return matchesSearch && matchesCategory && matchesMaterial && matchesStatus;
     });
 
     // Ordenamiento
@@ -568,7 +561,7 @@ const ProductoStockAdmin = () => {
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, filterCategory, filterMaterial, filterStatus, filterCanal]);
+    }, [searchTerm, filterCategory, filterMaterial, filterStatus]);
 
     if (loading) {
         return (
@@ -812,27 +805,6 @@ const ProductoStockAdmin = () => {
                                 </p>
                             </div>
                         )}
-
-                        {/* Canal de publicación: catálogo principal o página de tienda */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                            <div>
-                                <label className="block text-xs font-medium text-stone-600 mb-1">
-                                    Canal de publicación
-                                </label>
-                                <select
-                                    name="canal"
-                                    value={formData.canal || 'web'}
-                                    onChange={handleInputChange}
-                                    className="text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
-                                >
-                                    <option value="web">Web (catálogo principal)</option>
-                                    <option value="whatsapp">Tienda (piezas accesibles)</option>
-                                </select>
-                            </div>
-                            <p className="text-[10px] text-stone-400 max-w-xs leading-tight">
-                                Tienda publica la pieza en /piezas, sin ficha de producto. Web la publica en /stock.
-                            </p>
-                        </div>
 
                         {/* Precios: Local y Oferta */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1219,16 +1191,6 @@ const ProductoStockAdmin = () => {
                             <option value="all">Todos los Estados</option>
                             <option value="active">Activos</option>
                             <option value="inactive">Inactivos</option>
-                        </select>
-
-                        <select
-                            value={filterCanal}
-                            onChange={(e) => setFilterCanal(e.target.value)}
-                            className="bg-stone-800 border border-stone-700 text-stone-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
-                        >
-                            <option value="all">Todos los Canales</option>
-                            <option value="web">Web</option>
-                            <option value="whatsapp">Tienda</option>
                         </select>
 
                         <select

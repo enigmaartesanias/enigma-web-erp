@@ -57,11 +57,7 @@ const StockPage = () => {
                     .order('id', { ascending: false });
 
                 if (queryError) throw queryError;
-                setProducts(
-                    (data || [])
-                        .filter((p) => (p.canal || 'web') === 'web')
-                        .filter(esStockInmediato)
-                );
+                setProducts((data || []).filter(esStockInmediato));
             } catch (err) {
                 console.error('Error al cargar piezas en stock:', err);
                 setError(err.message || 'No se pudieron cargar los productos en stock.');

@@ -10,11 +10,8 @@
 import { neon } from '@neondatabase/serverless';
 import { supabase } from '../supabaseClient';
 import { productosExternosDB } from './productosExternosNeonClient';
-import { esCanalWeb, etiquetaCanal } from './canalesVenta';
 
 const sql = neon(import.meta.env.VITE_DATABASE_URL);
-
-export { etiquetaCanal };
 
 const normaliza = (value) =>
   String(value || '')
@@ -200,11 +197,7 @@ export async function getWebPorCodigo(codigo) {
 // ── Publicación explícita (Fase 5) ─────────────────────────
 // Crea el borrador en la web o actualiza cantidad/título si ya existe.
 // Nunca toca foto, precio de oferta ni precio público.
-export async function enviarProductoAWeb(producto, { estado = 'borrador', canal } = {}) {
-  const canalDestino = canal === 'whatsapp' ? 'whatsapp' : 'web';
-  if (canalDestino === 'web' && !esCanalWeb(producto?.canal_venta)) {
-    throw new Error('Marca "Mostrar en la web" antes de enviarla a la web.');
-  }
+export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {}) {
   const codigo = producto?.codigo_usuario;
   if (!codigo) throw new Error('La pieza no tiene código de inventario.');
 
@@ -220,9 +213,6 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador', canal 
     // El tipo lo define el módulo: esta función siempre publica stock.
     is_ready_to_ship: true,
   };
-  // Actualiza el canal solo cuando se indica explícitamente, para no
-  // pisar el selector manual del panel web en reenvíos rutinarios.
-  if (canal) base.canal = canalDestino;
   if (producto.material) base.material = normaliza(producto.material);
   if (categoriaId) base.categoria_id = categoriaId;
 
@@ -236,25 +226,12 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador', canal 
 
     if (webRow) {
       // Actualización: no cambia el estado de publicación ni el activo.
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from('productos')
         .update(base)
         .eq('id', link.web_id)
         .select()
         .single();
-      // Si la web todavía no tiene la columna canal, reintenta sin ella.
-      if (error?.code === '42703' && 'canal' in base) {
-        const sinCanal = { ...base };
-        delete sinCanal.canal;
-        const retry = await supabase
-          .from('productos')
-          .update(sinCanal)
-          .eq('id', link.web_id)
-          .select()
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
       if (error) throw error;
 
       await sql`
@@ -283,7 +260,6 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador', canal 
 
   const nuevoProducto = {
     ...base,
-    canal: canalDestino,
     categoria_id: categoriaId,
     slug: `${slugify(producto.nombre)}-${Date.now()}`,
     descripcion: producto.descripcion || '',
@@ -302,23 +278,11 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador', canal 
     palabras_clave: '',
   };
 
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from('productos')
     .insert([nuevoProducto])
     .select()
     .single();
-  // Si la web todavía no tiene la columna canal, reintenta sin ella.
-  if (error?.code === '42703') {
-    const sinCanal = { ...nuevoProducto };
-    delete sinCanal.canal;
-    const retry = await supabase
-      .from('productos')
-      .insert([sinCanal])
-      .select()
-      .single();
-    data = retry.data;
-    error = retry.error;
-  }
   if (error) throw error;
 
   await sql`
@@ -628,7 +592,6 @@ export async function importarWebLote(rows = []) {
       precio: Number(row.precio_local ?? row.precio) || 0,
       costo: 0,
       cantidad: Number(row.stock_quantity) || 0,
-      canal_venta: 'ambos',
       fecha: new Date().toISOString(),
       notas: 'Importado desde catálogo web existente',
     }));

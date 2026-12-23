@@ -3,7 +3,6 @@ import { useNavigate, Link } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
-import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb } from '../../../utils/canalesVenta';
 import QRCode from 'react-qr-code';
 import { FaSave, FaArrowLeft, FaSyncAlt, FaSpinner } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -18,7 +17,6 @@ const inicial = {
     material: '',
     descripcion: '',
     lote: '',
-    canal_venta: CANAL_DEFAULT,
 };
 
 const ProductoForm = () => {
@@ -149,29 +147,6 @@ const ProductoForm = () => {
                             <label className={label}>Precio</label>
                             <input type="number" name="precio" min="0" step="0.5" value={formData.precio} onChange={handleChange} placeholder="0.00" className={input} />
                             <p className="text-[9px] text-gray-400 mt-1">Puede quedar en 0: no se podrá vender hasta fijarlo.</p>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className={label}>Publicación</label>
-                            <label className="flex items-center gap-2 h-[38px] px-3 border border-gray-200 rounded-lg cursor-pointer text-xs font-medium text-gray-700">
-                                <input
-                                    type="checkbox"
-                                    checked={esCanalWeb(formData.canal_venta)}
-                                    onChange={(e) => setFormData((prev) => ({
-                                        ...prev,
-                                        canal_venta: canalDesdeWeb(e.target.checked),
-                                    }))}
-                                    className="h-4 w-4 rounded border-gray-300 text-gray-900 focus:ring-0"
-                                />
-                                Mostrar en la web
-                            </label>
-                        </div>
-                        <div className="flex items-end">
-                            <p className="text-[10px] text-gray-400 leading-tight">
-                                Todo entra al inventario. Si lo marcas, la pieza se podrá publicar en la web.
-                            </p>
                         </div>
                     </div>
 

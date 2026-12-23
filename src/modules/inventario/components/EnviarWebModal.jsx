@@ -2,10 +2,9 @@ import React, { useState } from 'react';
 import { FaTimes, FaGlobe, FaCopy, FaBoxOpen, FaSpinner, FaCheck } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { enviarProductoAWeb, crearFichaPortafolioDesdeErp } from '../../../utils/webSyncClient';
-import { esCanalWeb } from '../../../utils/canalesVenta';
 
-// Modal que aparece al terminar una producción STOCK o al pulsar "Enviar a la web"
-// en Inventario. No pide foto: la foto y el precio se completan en el panel web.
+// Modal que aparece al pulsar "Enviar a la web" en Inventario.
+// No pide foto: la foto y el precio se completan en el panel web.
 export default function EnviarWebModal({ producto, onClose, onEnviado }) {
     const [stockWeb, setStockWeb] = useState(true);
     const [portafolio, setPortafolio] = useState(false);
@@ -24,30 +23,42 @@ export default function EnviarWebModal({ producto, onClose, onEnviado }) {
         setSending(true);
         try {
             const resumen = [];
+            const fallos = [];
 
             if (stockWeb) {
-                const canalDestino = esCanalWeb(producto.canal_venta) ? 'web' : 'whatsapp';
-                await enviarProductoAWeb(
-                    { ...producto, canal_venta: producto.canal_venta || 'solo_whatsapp' },
-                    { estado: 'borrador', canal: canalDestino }
-                );
-                resumen.push(canalDestino === 'whatsapp' ? 'Página de tienda' : 'Stock web');
+                try {
+                    await enviarProductoAWeb(producto, { estado: 'borrador' });
+                    resumen.push('Stock web');
+                } catch (err) {
+                    console.error(err);
+                    fallos.push(`Stock web: ${err.message || 'error'}`);
+                }
             }
 
             if (portafolio) {
-                const ficha = await crearFichaPortafolioDesdeErp(producto);
-                resumen.push(ficha?.yaExistia ? 'Portafolio (ya existía)' : 'Portafolio web');
+                try {
+                    const ficha = await crearFichaPortafolioDesdeErp(producto);
+                    resumen.push(ficha?.yaExistia ? 'Portafolio (ya existía)' : 'Portafolio web');
+                } catch (err) {
+                    console.error(err);
+                    fallos.push(`Portafolio: ${err.message || 'error'}`);
+                }
             }
 
-            toast.success(
-                `Enviado: ${resumen.join(' + ')}. Completa foto y precio en el panel web.`,
-                { duration: 5500 }
-            );
-            onEnviado?.();
+            if (resumen.length > 0) {
+                onEnviado?.();
+                toast.success(
+                    `Enviado: ${resumen.join(' + ')}. Completa foto y precio en el panel web.`,
+                    { duration: 5500 }
+                );
+            }
+
+            if (fallos.length > 0) {
+                setError(fallos.join(' · '));
+                return;
+            }
+
             onClose?.();
-        } catch (err) {
-            console.error(err);
-            setError(err.message || 'No se pudo enviar a la web.');
         } finally {
             setSending(false);
         }
@@ -88,7 +99,7 @@ export default function EnviarWebModal({ producto, onClose, onEnviado }) {
                                 <FaBoxOpen size={11} className="text-emerald-600" /> Stock web
                             </span>
                             <span className="block text-[10px] text-stone-500 mt-0.5">
-                                Aparece en “Piezas en Stock” o en la página de tienda según el canal de la pieza.
+                                Aparece en la web como pieza en stock, con su cantidad.
                             </span>
                         </span>
                     </label>

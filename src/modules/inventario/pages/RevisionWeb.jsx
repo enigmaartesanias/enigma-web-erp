@@ -11,7 +11,6 @@ import {
     getWebProductos, enviarProductoAWeb, sincronizarStockSeguro,
     importarWebLote, resumirImportacionWeb, desvincularWeb
 } from '../../../utils/webSyncClient';
-import { esCanalWeb, etiquetaCanal } from '../../../utils/canalesVenta';
 
 const norm = (value) => String(value || '').trim().toUpperCase();
 
@@ -107,7 +106,7 @@ export default function RevisionWeb() {
     }, [erp, web]);
 
     const erpSinWeb = useMemo(
-        () => erp.filter((p) => esCanalWeb(p.canal_venta) && !webPorCodigo.has(norm(p.codigo_usuario))),
+        () => erp.filter((p) => !webPorCodigo.has(norm(p.codigo_usuario))),
         [erp, webPorCodigo]
     );
 
@@ -198,11 +197,11 @@ export default function RevisionWeb() {
 
                 <Section
                     title="1. Piezas del ERP que aún no están en la web"
-                    hint="Marcadas “Mostrar en la web”. Enviar crea un borrador sin foto ni precio público."
+                    hint="Toda pieza del inventario sin fila web. Enviar crea un borrador sin foto ni precio público."
                     count={erpSinWeb.length}
                     tone="amber"
                 >
-                    {erpSinWeb.length === 0 ? <Empty text="Todo lo que va a la web ya fue enviado." /> : (
+                    {erpSinWeb.length === 0 ? <Empty text="Todas las piezas del ERP ya están en la web." /> : (
                         <div className="divide-y divide-black/5">
                             {erpSinWeb.map((p) => (
                                 <div key={p.id} className="px-4 py-2.5 flex items-center gap-3 text-xs">
@@ -210,7 +209,7 @@ export default function RevisionWeb() {
                                     <div className="min-w-0 flex-1">
                                         <p className="font-semibold text-gray-800 truncate">{p.nombre}</p>
                                         <p className="text-[10px] text-gray-500 font-mono">
-                                            {p.codigo_usuario} · {etiquetaCanal(p.canal_venta)} · stock {p.stock_actual}
+                                            {p.codigo_usuario} · stock {p.stock_actual}
                                         </p>
                                     </div>
                                     <button

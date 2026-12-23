@@ -216,24 +216,6 @@ const CostosModal = ({
                             </div>
                         )}
 
-                        {/* Decisión única para piezas de stock */}
-                        {itemToFinish.tipo_produccion === 'STOCK' && (
-                            <label className="flex items-start gap-2 p-2 rounded-lg border border-emerald-200 bg-emerald-50/60 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={Boolean(costosFormData.mostrar_en_web)}
-                                    onChange={(e) => setCostosFormData(prev => ({ ...prev, mostrar_en_web: e.target.checked }))}
-                                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-0"
-                                />
-                                <span>
-                                    <span className="block text-xs font-bold text-gray-800">Mostrar en la web</span>
-                                    <span className="block text-gray-500 leading-tight" style={{ fontSize: '11px' }}>
-                                        Entra al inventario igual. Si lo marcas, se crea el borrador web para fotos y precio.
-                                    </span>
-                                </span>
-                            </label>
-                        )}
-
                         {/* Peso total del lote + Merma */}
                         <div className="grid grid-cols-2 gap-2 items-start">
                             <div>

@@ -119,7 +119,6 @@ const StockGrid = () => {
                 if (error) throw error;
                 setProductos(
                     (data || [])
-                        .filter((p) => (p.canal || 'web') === 'web')
                         .filter(esStockInmediato)
                         .slice(0, 4)
                 );

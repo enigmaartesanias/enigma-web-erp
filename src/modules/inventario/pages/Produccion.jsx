@@ -11,7 +11,6 @@ import { calcularCostos } from './produccion/calcularCostos.js';
 import { SUELDO_HORA_DEFECTO } from './produccion/constantes.js';
 import AnularModal from './produccion/components/AnularModal';
 import CostosModal from './produccion/components/CostosModal';
-import EnviarWebModal from '../components/EnviarWebModal';
 import DetalleModal from './produccion/components/DetalleModal';
 import ProduccionForm from './produccion/components/ProduccionForm';
 import ProduccionTable from './produccion/components/ProduccionTable';
@@ -50,19 +49,17 @@ const Produccion = () => {
     // Modal Registrar Costos al Finalizar
     const [showCostosModal, setShowCostosModal] = useState(false);
     const [itemToFinish, setItemToFinish] = useState(null);
-    const [productoParaWeb, setProductoParaWeb] = useState(null);
     const [costosFormData, setCostosFormData] = useState({
         costo_insumos_extra: '',
         peso_material_gramos: '',
         horas_trabajo_real: '',
         precio_venta: '',
         sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
-        merma_porcentaje: '3',
-        mostrar_en_web: false
+        merma_porcentaje: '3'
     });
 
     useEffect(() => {
-        if (showCostosModal || showDetailModal || showAnularModal || productoParaWeb) {
+        if (showCostosModal || showDetailModal || showAnularModal) {
             document.body.style.overflow = 'hidden';
         } else {
             document.body.style.overflow = 'unset';
@@ -70,7 +67,7 @@ const Produccion = () => {
         return () => {
             document.body.style.overflow = 'unset';
         };
-    }, [showCostosModal, showDetailModal, showAnularModal, productoParaWeb]);
+    }, [showCostosModal, showDetailModal, showAnularModal]);
 
     const autoSelectedRef = useRef(null);
 
@@ -395,8 +392,7 @@ const Produccion = () => {
             // PEDIDO: precio real de la línea del pedido. STOCK: se simula en el modal.
             precio_venta: esPedido && precioPedido > 0 ? String(precioPedido) : '',
             sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
-            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3',
-            mostrar_en_web: false
+            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3'
         });
         setShowCostosModal(true);
     };
@@ -490,14 +486,12 @@ const Produccion = () => {
                         material,
                         lote: itemToFinish.codigo_correlativo || `PR-${String(itemToFinish.id_produccion).padStart(4, '0')}`,
                         produccionId: itemToFinish.id_produccion,
-                        canalVenta: costosFormData.mostrar_en_web ? 'web' : 'solo_whatsapp',
                         notas: 'Ingreso automático al terminar producción',
                     });
 
                     if (creado) {
                         await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
                         await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
-                        if (costosFormData.mostrar_en_web) setProductoParaWeb(creado);
                         toast.success(
                             `✅ Terminado e ingresado al stock (${codigo} · +${cantidad}). Fija el precio en Inventario.`,
                             { duration: 5500 }
@@ -777,12 +771,6 @@ const Produccion = () => {
                 loading={loading}
                 onClose={() => { setShowCostosModal(false); setItemToFinish(null); }}
                 onConfirm={handleConfirmTerminarWithCostos}
-            />
-
-            <EnviarWebModal
-                producto={productoParaWeb}
-                onClose={() => setProductoParaWeb(null)}
-                onEnviado={refrescar}
             />
 
             {/* Modal Detalle Histórico */}

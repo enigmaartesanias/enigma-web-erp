@@ -5,7 +5,6 @@ import toast, { Toaster } from 'react-hot-toast';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
-import { CANAL_DEFAULT, esCanalWeb, canalDesdeWeb, etiquetaCanal } from '../../../utils/canalesVenta';
 import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 
 const hoy = () => {
@@ -20,7 +19,6 @@ const vacio = () => ({
     precio: '',
     costo: '',
     cantidad: 1,
-    canal_venta: CANAL_DEFAULT,
 });
 
 export default function StockInicial() {
@@ -76,12 +74,11 @@ export default function StockInicial() {
             },
         ]);
 
-        // Mantener categoría, material y canal para cargar rápido la siguiente pieza
+        // Mantener categoría y material para cargar rápido la siguiente pieza
         setForm((prev) => ({
             ...vacio(),
             categoria: prev.categoria,
             material: prev.material,
-            canal_venta: prev.canal_venta,
         }));
     };
 
@@ -262,22 +259,7 @@ export default function StockInicial() {
                         </div>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
-                        <label className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg cursor-pointer text-xs font-medium text-gray-700 bg-white">
-                            <input
-                                type="checkbox"
-                                checked={esCanalWeb(form.canal_venta)}
-                                onChange={(e) => setField('canal_venta', canalDesdeWeb(e.target.checked))}
-                                className="h-3.5 w-3.5 rounded border-gray-300 text-gray-900 focus:ring-0"
-                            />
-                            Mostrar en la web
-                        </label>
-                        <span className="text-[10px] text-gray-400">
-                            Todo entra al inventario. Marca solo si también va a la web.
-                        </span>
-                    </div>
-
-                    <p className="text-[10px] text-gray-400 mt-2">
+                    <p className="text-[10px] text-gray-400 mt-3 border-t border-gray-100 pt-3">
                         El código se genera solo al guardar (ej. ARE-ALP-001). Una pieza = una unidad.
                         El precio puede quedar en 0: no se podrá vender hasta fijarlo.
                     </p>
@@ -307,9 +289,6 @@ export default function StockInicial() {
                                         <p className="text-[10px] text-gray-400 uppercase tracking-wide">
                                             {it.categoria} · {it.material} · S/ {Number(it.precio).toFixed(2)}
                                             {it.costo > 0 ? ` · costo S/ ${Number(it.costo).toFixed(2)}` : ''}
-                                        </p>
-                                        <p className="text-[10px] text-gray-400">
-                                            {etiquetaCanal(it.canal_venta)}
                                         </p>
                                     </div>
                                     <span className="font-bold text-gray-700 whitespace-nowrap">×{it.cantidad}</span>

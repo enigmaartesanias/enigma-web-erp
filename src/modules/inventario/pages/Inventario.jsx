@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { FaPlus, FaEdit, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp, FaHistory, FaSlidersH, FaArchive, FaGlobe, FaClipboardCheck } from 'react-icons/fa';
-import { esCanalWeb, etiquetaCanal } from '../../../utils/canalesVenta';
+import { getVinculosWeb } from '../../../utils/webSyncClient';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 import StockIngressModal from '../components/StockIngressModal';
@@ -18,6 +18,8 @@ export default function Inventario() {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
     const [selectedMetal, setSelectedMetal] = useState('');
+    const [filtroWeb, setFiltroWeb] = useState('all');
+    const [vinculosPorCodigo, setVinculosPorCodigo] = useState({});
 
     const [pendientes, setPendientes] = useState([]);
     const [pendientesExpanded, setPendientesExpanded] = useState(true);
@@ -37,12 +39,18 @@ export default function Inventario() {
     const loadData = async () => {
         setLoading(true);
         try {
-            const [prodData, pendData] = await Promise.all([
+            const [prodData, pendData, vinculos] = await Promise.all([
                 productosExternosDB.getAll(),
-                produccionDB.getPendientesInventario()
+                produccionDB.getPendientesInventario(),
+                getVinculosWeb(),
             ]);
             setProductos(prodData);
             setPendientes(pendData);
+            const mapa = {};
+            (vinculos || []).forEach((link) => {
+                mapa[String(link.codigo_usuario || '').trim().toUpperCase()] = link;
+            });
+            setVinculosPorCodigo(mapa);
         } catch (error) {
             console.error('Error cargando datos:', error);
         } finally {
@@ -83,6 +91,20 @@ export default function Inventario() {
     const categorias = [...new Set(productos.map(p => p.categoria?.toUpperCase()).filter(Boolean))].sort();
     const metales = [...new Set(productos.map(p => p.material?.toUpperCase()).filter(Boolean))].sort();
 
+    const getEstadoWeb = (p) => {
+        const link = vinculosPorCodigo[String(p.codigo_usuario || '').trim().toUpperCase()];
+        if (!link) {
+            return { label: 'Solo ERP', cls: 'bg-gray-100 text-gray-500 border-gray-200', enWeb: false };
+        }
+        if (link.estado_publicacion === 'publicado') {
+            return { label: 'Publicado web', cls: 'bg-sky-50 text-sky-700 border-sky-100', enWeb: true };
+        }
+        if (link.estado_publicacion === 'agotado') {
+            return { label: 'Agotado web', cls: 'bg-amber-50 text-amber-700 border-amber-100', enWeb: true };
+        }
+        return { label: 'Borrador web', cls: 'bg-sky-50 text-sky-700 border-sky-100', enWeb: true };
+    };
+
     // ── Grid filtrado (ordenado por fecha de ingreso reciente: lo último ingresado primero) ──
     const filteredProductos = productos.filter(p => {
         const matchesSearch =
@@ -90,7 +112,9 @@ export default function Inventario() {
             (p.codigo_usuario?.toLowerCase().includes(searchTerm.toLowerCase()));
         const matchesCategory = !selectedCategory || (p.categoria?.toUpperCase() === selectedCategory);
         const matchesMetal = !selectedMetal || (p.material?.toUpperCase() === selectedMetal);
-        return matchesSearch && matchesCategory && matchesMetal;
+        const enWeb = getEstadoWeb(p).enWeb;
+        const matchesWeb = filtroWeb === 'all' || (filtroWeb === 'en_web' ? enWeb : !enWeb);
+        return matchesSearch && matchesCategory && matchesMetal && matchesWeb;
     });
 
     const sortedProductos = [...filteredProductos].sort((a, b) => {
@@ -235,7 +259,7 @@ export default function Inventario() {
                 )}
 
                 {/* ── Filtros ── */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <input
                         type="text"
                         placeholder="Buscar código o nombre..."
@@ -258,6 +282,15 @@ export default function Inventario() {
                     >
                         <option value="">Todos los metales</option>
                         {metales.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                    <select
+                        value={filtroWeb}
+                        onChange={e => setFiltroWeb(e.target.value)}
+                        className="px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-gray-300"
+                    >
+                        <option value="all">Todos (web y ERP)</option>
+                        <option value="sin_web">No está en la web</option>
+                        <option value="en_web">Ya está en la web</option>
                     </select>
                 </div>
 
@@ -284,6 +317,7 @@ export default function Inventario() {
                                 const precio = Number(p.precio) || 0;
                                 const esFabricadoSinCosto =
                                     (p.origen === 'PRODUCCION' || p.origen === 'INV_TALLER') && costo === 0;
+                                const estadoWeb = getEstadoWeb(p);
 
                                 return (
                                     <tr key={p.id} className="hover:bg-gray-50 transition-colors">
@@ -296,9 +330,9 @@ export default function Inventario() {
                                                 <div className="text-[10px] text-gray-400 uppercase tracking-wide mt-0.5">{p.categoria}</div>
                                             )}
                                             <div className="mt-1">
-                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide ${esCanalWeb(p.canal_venta) ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-gray-100 text-gray-500 border border-gray-200'}`}>
-                                                    {esCanalWeb(p.canal_venta) && <FaGlobe size={7} />}
-                                                    {etiquetaCanal(p.canal_venta)}
+                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide border ${estadoWeb.cls}`}>
+                                                    {estadoWeb.enWeb && <FaGlobe size={7} />}
+                                                    {estadoWeb.label}
                                                 </span>
                                             </div>
                                         </td>

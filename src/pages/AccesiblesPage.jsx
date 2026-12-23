@@ -59,8 +59,7 @@ const AccesiblesPage = () => {
                     .order('id', { ascending: false });
 
                 if (queryError) throw queryError;
-                // Solo las piezas marcadas para la página de tienda.
-                setProducts((data || []).filter((p) => p.canal === 'whatsapp'));
+                setProducts(data || []);
             } catch (err) {
                 console.error('Error al cargar piezas accesibles:', err);
                 setError(err.message || 'No se pudieron cargar las piezas.');

@@ -95,7 +95,123 @@ for (const pregunta of preguntas) {
   }
 }
 
-// ---------- 4. Auth ----------
+// ---------- 4. Parser local vs consulta directa ----------
+const db = neon(env.DATABASE_URL);
+const FECHA_OPERATIVA_E2E = `(CASE
+  WHEN (p.fecha_pedido AT TIME ZONE 'UTC')::time = TIME '00:00:00'
+    THEN (p.fecha_pedido AT TIME ZONE 'UTC')::date
+  ELSE (p.fecha_pedido AT TIME ZONE 'America/Lima')::date
+END)`;
+
+function periodoMes(mes) {
+  const partes = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const anioActual = Number(partes.find((p) => p.type === "year").value);
+  const mesActual = Number(partes.find((p) => p.type === "month").value);
+  const anio = mes <= mesActual ? anioActual : anioActual - 1;
+  const mm = String(mes).padStart(2, "0");
+  const siguienteMes = mes === 12 ? 1 : mes + 1;
+  const siguienteAnio = mes === 12 ? anio + 1 : anio;
+  return {
+    anio,
+    mes,
+    inicio: `${anio}-${mm}-01`,
+    fin: `${siguienteAnio}-${String(siguienteMes).padStart(2, "0")}-01`,
+  };
+}
+
+async function consultaDirecta(sql, params = []) {
+  return params.length ? db.query(sql, params) : db.query(sql);
+}
+
+async function probarLocal(nombre, pregunta, sqlEsperado, params = [], history = []) {
+  try {
+    const r = await answerQuestion(env, pregunta, history);
+    const esperado = await consultaDirecta(sqlEsperado, params);
+    const coincide = JSON.stringify(r.rows) === JSON.stringify(esperado);
+    const ok = r.tipo === "sql" && r.modelo === "local" && coincide;
+    const detalle = ok
+      ? `${r.rowCount} fila(s) | ${JSON.stringify(r.rows)}`
+      : `modelo=${r.modelo} tipo=${r.tipo} | obtenido=${JSON.stringify(r.rows)} | directo=${JSON.stringify(esperado)}`;
+    add(nombre, ok, detalle);
+  } catch (e) {
+    add(nombre, false, `${e.code || ""} ${e.message}`);
+  }
+}
+
+const SQL_VENDIDOS_PRODUCTO = `SELECT
+  COALESCE(SUM(d.cantidad), 0)::int AS cantidad,
+  COALESCE(SUM(d.cantidad * d.precio_unitario), 0)::numeric(12,2) AS monto
+FROM public.detalles_pedido d
+JOIN public.pedidos p ON p.id_pedido = d.id_pedido
+WHERE lower(btrim(d.metal)) = $1
+  AND lower(btrim(d.tipo_producto)) IN (SELECT json_array_elements_text($2::json))
+  AND p.cancelado = true
+  AND ${FECHA_OPERATIVA_E2E} >= $3::date
+  AND ${FECHA_OPERATIVA_E2E} < $4::date`;
+
+const periodoDiciembre = periodoMes(12);
+const periodoNoviembre = periodoMes(11);
+
+await probarLocal(
+  "local: pulseras de cobre vendidas en diciembre",
+  "cuántas pulseras de cobre he vendido en diciembre, cantidad y monto",
+  SQL_VENDIDOS_PRODUCTO,
+  ["cobre", JSON.stringify(["pulsera"]), periodoDiciembre.inicio, periodoDiciembre.fin]
+);
+
+await probarLocal(
+  "local: pulseras o anillos de alpaca vendidos en noviembre",
+  "pulseras o anillos de alpaca vendidos en noviembre",
+  SQL_VENDIDOS_PRODUCTO,
+  ["alpaca", JSON.stringify(["pulsera", "anillo"]), periodoNoviembre.inicio, periodoNoviembre.fin]
+);
+
+await probarLocal(
+  "local: quién me debe saldo",
+  "quién me debe saldo",
+  `SELECT
+    MIN(btrim(p.nombre_cliente)) AS cliente,
+    COUNT(*)::int AS pedidos,
+    SUM(p.monto_saldo)::numeric(12,2) AS saldo
+  FROM public.pedidos p
+  WHERE COALESCE(p.monto_saldo, 0) > 0
+  GROUP BY lower(btrim(p.nombre_cliente))
+  ORDER BY saldo DESC, cliente ASC`
+);
+
+await probarLocal(
+  "local: pedidos de Mary",
+  "pedidos de Mary",
+  `SELECT
+    p.id_pedido,
+    to_char(${FECHA_OPERATIVA_E2E}, 'YYYY-MM-DD') AS fecha,
+    btrim(p.nombre_cliente) AS cliente,
+    p.precio_total::numeric(12,2) AS total,
+    p.monto_a_cuenta::numeric(12,2) AS pagado,
+    p.monto_saldo::numeric(12,2) AS saldo,
+    p.cancelado AS vendido
+  FROM public.pedidos p
+  WHERE translate(lower(btrim(p.nombre_cliente)), 'áéíóúüñ', 'aeiouun') LIKE 'mary%'
+  ORDER BY p.fecha_pedido DESC, p.id_pedido DESC`
+);
+
+const preguntaSeguimientoBase = "cuántas pulseras de cobre he vendido en diciembre, cantidad y monto";
+await probarLocal(
+  "local: seguimiento '¿y de alpaca?' hereda filtros",
+  "¿y de alpaca?",
+  SQL_VENDIDOS_PRODUCTO,
+  ["alpaca", JSON.stringify(["pulsera"]), periodoDiciembre.inicio, periodoDiciembre.fin],
+  [
+    { role: "user", content: preguntaSeguimientoBase },
+    { role: "assistant", content: "SQL ejecutado: ..." },
+  ]
+);
+
+// ---------- 5. Auth ----------
 const handler = (await import("../src/index.js")).default;
 
 {

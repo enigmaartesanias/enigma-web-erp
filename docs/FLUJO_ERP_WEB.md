@@ -54,18 +54,39 @@ Documento de referencia del inventario, publicación y sincronización.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+### Separación portafolio / stock
+
+`is_ready_to_ship` es el discriminador, no la disponibilidad:
+
+| Tipo | `is_ready_to_ship` | `stock_quantity` | Dónde se ve |
+| ---- | ------------------ | ---------------- | ----------- |
+| Portafolio | `false` | `0` | Catálogo / portafolio |
+| Stock disponible | `true` | `> 0` | Piezas en Stock |
+| Stock agotado | `true` | `0` | No se muestra; sigue siendo stock |
+| Borrador | cualquiera | cualquiera | `activo = false`, oculto |
+
+- **`/admin/productos`** es solo portafolio: crear/editar fotos, precio y datos.
+  No tiene check de stock ni cantidad, y no toca Neon.
+- **`/admin/stock`** es solo stock: foto, precio, estado, vínculo y cantidad
+  (leída de Neon). No crea portafolio.
+- Una pieza de stock puede tener una **ficha de portafolio independiente**
+  (misma foto, sin cantidad ni código). Es una copia explícita, no automática.
+- El catálogo público muestra solo portafolio; la sección de stock muestra solo
+  stock con cantidad > 0.
+
 ### Cómo se representa el estado sin columnas nuevas
 
 | Estado      | Supabase `activo` | Supabase `stock_quantity` | Catálogo | Stock Actual |
 | ----------- | ----------------- | ------------------------- | -------- | ------------ |
 | `borrador`  | `false`           | cualquiera                | No       | No           |
-| `publicado` | `true`            | `> 0`                     | Sí       | Sí           |
-| `agotado`   | `true`            | `0`                       | Sí       | No           |
+| `publicado` | `true`            | `> 0`                     | No (stock) | Sí         |
+| `agotado`   | `true`            | `0`                       | No (stock) | No         |
+| portafolio  | `true`            | `0`                       | Sí       | No           |
 
 El detalle fino (por ejemplo, distinguir un `agotado` intencional de una fila
 sin stock) se guarda en `web_producto_vinculo.estado_publicacion`. La web
-pública deriva el estado solo con `activo` + `stock_quantity`, por lo que
-sigue funcionando aunque Neon no esté disponible.
+pública deriva el estado solo con `activo` + `stock_quantity` + `is_ready_to_ship`,
+por lo que sigue funcionando aunque Neon no esté disponible.
 
 ---
 
@@ -123,6 +144,19 @@ La sincronización:
 **Una venta nunca se bloquea ni se revierte por un fallo de la web.** Solo se
 bloquea si la pieza no tiene precio de venta.
 
+### Enviar a la web desde producción o inventario
+
+Al terminar una producción `STOCK`, o al pulsar **Enviar a la web** en
+Inventario, se abre un modal con dos destinos:
+
+- **Stock web**: crea/actualiza el borrador de stock con la cantidad.
+- **Crear también ficha de Portafolio**: crea una copia independiente sin
+  cantidad ni código, solo si la foto sirve como modelo de referencia.
+
+El modal **no pide foto ni precio**. El panel web muestra un aviso de
+“pendientes” y desde ahí se adjunta la foto, se fija el precio y se publica.
+Esto evita bloquear la producción cuando la foto todavía no está retocada.
+
 ---
 
 ## 3. Revisión Web vs Inventario
@@ -131,11 +165,11 @@ Ruta: `/revision-web` (desde Inventario → *Revisión web*).
 
 Compara por `codigo_usuario` / vínculo:
 
-1. **ERP sin web** → *Enviar* crea un borrador.
-2. **Web sin vínculo** → *Vincular* por fila o *Importar todas* con resumen
-   previo. Crea la pieza en el ERP con la cantidad actual de la web (0 salvo
-   las que tienen stock real), canal `ambos`, y guarda el vínculo en Neon.
-   **No toca fotos, precios ni categorías del catálogo.**
+1. **ERP sin web** → *Enviar* abre el modal de destinos.
+2. **Stock web sin vínculo** → *Vincular* por fila o *Importar todas* con
+   resumen previo. Crea la pieza en el ERP con la cantidad actual de la web,
+   canal `ambos`, y guarda el vínculo en Neon. **El portafolio no se migra a
+   Neon.** No toca fotos, precios ni categorías del catálogo.
 3. **Diferencias de cantidad** → *Resincronizar* copia ERP → web.
 4. **Códigos huérfanos** (vínculo cuyo código ya no existe en el ERP) →
    *Desvincular* para poder reimportar.
@@ -172,6 +206,17 @@ reintentarla al abrir el ERP.
 
 **Supabase no se modificó.** No se agregaron columnas ni se tocaron filas,
 fotos, precios, pedidos ni ventas de la web.
+
+### Estado actual de los datos
+
+- **180** filas de portafolio (`is_ready_to_ship = false`).
+- **7** filas de stock (`is_ready_to_ship = true`), todas con cantidad real.
+- **7** fichas de portafolio creadas como copia de las 7 de stock
+  (ids 233–239), con la misma foto y precio, sin cantidad ni código.
+- **7** piezas creadas en Neon (`productos_externos`) y **7** vínculos en
+  `web_producto_vinculo`, uno por cada pieza de stock.
+- Total web: **187** filas. Cero solapamientos: el catálogo muestra 180 y
+  “Piezas en Stock” muestra 7.
 
 Verificación de solo lectura:
 

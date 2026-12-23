@@ -3,7 +3,6 @@ import { useNavigate, Link } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
-import { CANALES, CANAL_DEFAULT } from '../../../utils/canalesVenta';
 import QRCode from 'react-qr-code';
 import { FaSave, FaArrowLeft, FaSyncAlt, FaSpinner } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -18,7 +17,6 @@ const inicial = {
     material: '',
     descripcion: '',
     lote: '',
-    canal_venta: CANAL_DEFAULT,
 };
 
 const ProductoForm = () => {
@@ -149,23 +147,6 @@ const ProductoForm = () => {
                             <label className={label}>Precio</label>
                             <input type="number" name="precio" min="0" step="0.5" value={formData.precio} onChange={handleChange} placeholder="0.00" className={input} />
                             <p className="text-[9px] text-gray-400 mt-1">Puede quedar en 0: no se podrá vender hasta fijarlo.</p>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className={label}>Canal de venta</label>
-                            <select name="canal_venta" value={formData.canal_venta} onChange={handleChange} className={input}>
-                                {CANALES.map((c) => (
-                                    <option key={c.value} value={c.value}>{c.label}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="flex items-end">
-                            <p className="text-[10px] text-gray-400 leading-tight">
-                                “Solo WhatsApp” no se publica.<br />
-                                Para portafolio web usa “Solo Web” y luego “Enviar a la web”.
-                            </p>
                         </div>
                     </div>
 

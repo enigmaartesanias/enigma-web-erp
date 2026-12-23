@@ -6,7 +6,7 @@ const buildCostoTooltip = (item) => [
     `Mano de obra: S/ ${parseFloat(item.mano_de_obra || 0).toFixed(2)}`,
     `Herramientas: S/ ${parseFloat(item.costo_herramientas || 0).toFixed(2)}`,
     `Otros gastos: S/ ${parseFloat(item.otros_gastos || 0).toFixed(2)}`,
-    `Insumos extra: S/ ${parseFloat(item.costo_insumos_extra || 0).toFixed(2)}`,
+    `Insumos: S/ ${parseFloat(item.costo_insumos_extra || 0).toFixed(2)}`,
     `Total lote: S/ ${parseFloat(item.costo_total_produccion || 0).toFixed(2)}`
 ].join('\n');
 

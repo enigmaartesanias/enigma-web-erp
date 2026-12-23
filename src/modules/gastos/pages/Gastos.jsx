@@ -1,25 +1,24 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FaArrowLeft, FaCalendarAlt, FaClipboardList, FaWallet, FaPlus, FaTrash, FaEdit, FaCheck, FaTimes } from 'react-icons/fa';
+import { FaArrowLeft, FaCalendarAlt, FaPlus, FaTrash } from 'react-icons/fa';
+import { neon } from '@neondatabase/serverless';
 import { gastosDB } from '../../../utils/gastosNeonClient';
 import { getLocalDate } from '../../../utils/dateUtils';
-import { TOLERANCIA_SALDO } from '../../../../utils/pedidosUtils';
 import toast, { Toaster } from 'react-hot-toast';
+
+const sql = neon(import.meta.env.VITE_DATABASE_URL);
 
 const Gastos = () => {
     // Calcular periodo actual por defecto (YYYY-MM)
     const [periodo, setPeriodo] = useState(getLocalDate().substring(0, 7));
-    const [activeTab, setActiveTab] = useState('FIJO');
     const [gastos, setGastos] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showNewFijo, setShowNewFijo] = useState(false);
     const [showNewVariable, setShowNewVariable] = useState(false);
-    const [editingId, setEditingId] = useState(null);
     const [newFijo, setNewFijo] = useState({ nombre: '', categoria: 'Alquiler', monto: '', dia: '30' });
     const [newVariable, setNewVariable] = useState({ categoria: '', descripcion: '', monto: '' });
     const [newDeuda, setNewDeuda] = useState({ acreedor: '', tipo: 'PRÉSTAMO', monto_total: '', fecha_vencimiento: '', notas: '' });
     const [abonarDeuda, setAbonarDeuda] = useState({ deudaId: null, monto: '', metodo: '', nota: '' });
-    const formRef = useRef(null);
 
     const fetchGastos = async () => {
         setLoading(true);
@@ -47,28 +46,8 @@ const Gastos = () => {
     const totalGastos = totalFijos + totalVariables;
     const totalPagado = gastosFijos.filter(g => g.estado === 'PAGADO').reduce((sum, g) => sum + Number(g.monto) || 0, 0) +
                        gastosVariables.filter(g => g.estado === 'PAGADO').reduce((sum, g) => sum + Number(g.monto) || 0, 0);
-    const totalPendiente = totalGastos - totalPagado;
-
-    // Deudas
-    const [deudas, setDeudas] = useState([]);
-    const [loadingDeudas, setLoadingDeudas] = useState(true);
-    useEffect(() => {
-        (async () => {
-            try {
-                const data = await gastosDB.getByPeriodo(periodo); // usando mismos datos, pero deudas son aparte
-                // Intentar leer deudas directamente
-                const [filas] = await sql`SELECT * FROM deudas WHERE created_at >= ${periodo || '2026-01-01'} ORDER BY id DESC`;
-                setDeudas(filas);
-            } catch (e) {
-                console.error('Error cargando deudas:', e);
-            } finally {
-                setLoadingDeudas(false);
-            }
-        })();
-    }, [periodo]);
 
     // Como las deudas no están integradas en gastosDB, las traemos crudo
-    const sql = neon(import.meta.env.VITE_DATABASE_URL);
     const [rawDeudas, setRawDeudas] = useState([]);
     useEffect(() => {
         (async () => {
@@ -81,30 +60,10 @@ const Gastos = () => {
         })();
     }, []);
 
-    const totalDeuda = rawDeudas.reduce((sum, d) => sum + Number(d.monto_total - d.monto_pagado) || 0, 0);
-    const totalAbonado = rawDeudas.reduce((sum, d) => sum + Number(d.monto_pagado) || 0, 0);
-    const saldoDeuda = totalDeuda - totalAbonado;
-
-    // Resumen
-    const resumen = {
-        periodo,
-        totalFijos,
-        totalVariables,
-        totalGastos,
-        totalPagado,
-        totalPendiente,
-        totalDeuda,
-        totalAbonado,
-        saldoDeuda,
-        gastosFijos,
-        gastosVariables,
-        rawDeudas
-    };
-
     // Agregar nuevo gasto fijo
     const handleAddFijo = async () => {
         if (!newFijo.nombre.trim() || !newFijo.monto) return toast.error('Completa nombre y monto');
-        const [created] = await gastosDB.create({
+        const created = await gastosDB.create({
             tipo_gasto: 'FIJO',
             categoria: newFijo.categoria || 'Otro',
             descripcion: newFijo.nombre,
@@ -123,7 +82,7 @@ const Gastos = () => {
     // Agregar nuevo gasto variable
     const handleAddVariable = async () => {
         if (!newVariable.categoria || !newVariable.monto) return toast.error('Completa categoría y monto');
-        const [created] = await gastosDB.create({
+        const created = await gastosDB.create({
             tipo_gasto: 'VARIABLE',
             categoria: newVariable.categoria,
             descripcion: newVariable.descripcion || '',
@@ -141,7 +100,11 @@ const Gastos = () => {
 
     // Editar gasto (inline)
     const handleEdit = async (id, field, value) => {
-        const [updated] = await gastosDB.update(id, { [field]: value });
+        const payload = field === 'estado'
+            ? { estado: value, fecha_pago: value === 'PAGADO' ? getLocalDate() : null }
+            : { [field]: value };
+        const updated = await gastosDB.update(id, payload);
+        if (!updated) return;
         setGastos(prev => prev.map(g => g.id_gasto === id ? updated : g));
         toast.success('Actualizado');
     };
@@ -182,12 +145,10 @@ const Gastos = () => {
 
     // Modal simple para nueva deuda
     const [showFormDeuda, setShowFormDeuda] = useState(false);
-    const [editingDeudaId, setEditingDeudaId] = useState(null);
 
     const handleShowForm = () => setShowFormDeuda(!showFormDeuda);
     const resetFormDeuda = () => {
         setNewDeuda({ acreedor: '', tipo: 'PRÉSTAMO', monto_total: '', fecha_vencimiento: '', notas: '' });
-        setEditingDeudaId(null);
     };
     const handleCreateDeuda = async () => {
         if (!newDeuda.acreedor || !newDeuda.monto_total) return toast.error('Completa acreedor y monto');
@@ -201,14 +162,6 @@ const Gastos = () => {
         toast.success('Deuda registrada');
         setShowFormDeuda(false);
         resetFormDeuda();
-    };
-
-    const handleDeleteDeuda = async (id) => {
-        if (!window.confirm('¿Eliminar deuda y su historial de pagos?')) return;
-        await sql`DELETE FROM deuda_pagos WHERE deuda_id = ${id}`;
-        await sql`DELETE FROM deudas WHERE id = ${id}`;
-        setRawDeudas(prev => prev.filter(d => d.id !== id));
-        toast.success('Eliminado');
     };
 
     return (
@@ -282,15 +235,7 @@ const Gastos = () => {
                                     </tr>
                                 ) : (
                                     <>
-                                        {gastos.map((g, i) => {
-                                            const esFijo = g.tipo_gasto === 'FIJO';
-                                            const clasesEstado = esFijo
-                                                ? g.estado === 'PAGADO' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-600'
-                                                : g.estado === 'PAGADO' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600';
-                                            const clasesPago = esFijo
-                                                ? g.fecha_pago ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-600'
-                                                : '';
-
+                                        {gastos.map((g) => {
                                             return (
                                                 <tr key={g.id_gasto} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                                                     <td className="px-3 py-2">
@@ -314,16 +259,17 @@ const Gastos = () => {
                                                             type="date"
                                                             value={g.fecha_vencimiento || ''}
                                                             onChange={(e) => handleEdit(g.id_gasto, 'fecha_vencimiento', e.target.value || null)}
-                                                            className="w-full border border-gray-300 rounded-md py-1 px-2 text-xs focus-ring-blue-500 focus:border-blue-500"
+                                                            className="w-full border border-gray-300 rounded-md py-1 px-2 text-xs focus:ring-blue-500 focus:border-blue-500"
                                                         />
                                                     </td>
                                                     <td className="px-3 py-2 text-center">
                                                         <select
+                                                            value={g.estado || 'PENDIENTE'}
                                                             onChange={(e) => handleEdit(g.id_gasto, 'estado', e.target.value)}
-                                                            className="w-full border border-gray-300 rounded-md py-1 px-2 text-xs focus-ring-blue-500 focus:border-blue-500"
+                                                            className="w-full border border-gray-300 rounded-md py-1 px-2 text-xs focus:ring-blue-500 focus:border-blue-500"
                                                         >
-                                                            <option value="PENDIENTE" {g.estado === 'PENDIENTE' && !g.fecha_pago && 'selected'} >Pendiente</option>
-                                                            <option value="PAGADO" {g.estado === 'PAGADO' && g.fecha_pago && 'selected'} >Pagado</option>
+                                                            <option value="PENDIENTE">Pendiente</option>
+                                                            <option value="PAGADO">Pagado</option>
                                                         </select>
                                                     </td>
                                                     <td className="px-3 py-2 text-center">
@@ -332,15 +278,8 @@ const Gastos = () => {
                                                     <td className="px-3 py-2 text-center">
                                                         <button
                                                             type="button"
-                                                            onClick={() => setEditingId(g.id_gasto)}
-                                                            className="text-blue-600 hover:text-blue-800 transition-colors text-xs p-1 rounded"
-                                                        >
-                                                            <FaEdit size={12} /> Editar
-                                                        </button>
-                                                        <button
-                                                            type="button"
                                                             onClick={() => handleDelete(g.id_gasto)}
-                                                            className="text-red-600 hover:text-red-700 transition-colors text-xs p-1 rounded ml-1"
+                                                            className="text-red-600 hover:text-red-700 transition-colors text-xs p-1 rounded"
                                                         >
                                                             <FaTrash size={12} /> Borrar
                                                         </button>
@@ -355,13 +294,13 @@ const Gastos = () => {
                                                         type="text"
                                                         value={newFijo.nombre}
                                                         onChange={(e) => setNewFijo({ ...newFijo, nombre: e.target.value })}
-                                                        className="w-full border border-blue-300 rounded-md py-1 px-2 text-sm focus-ring-blue-500 focus:border-blue-500"
+                                                        className="w-full border border-blue-300 rounded-md py-1 px-2 text-sm focus:ring-blue-500 focus:border-blue-500"
                                                     /> Nombre
                                                     <input
                                                         type="number"
                                                         value={newFijo.monto}
                                                         onChange={(e) => setNewFijo({ ...newFijo, monto: e.target.value })}
-                                                        className="w-full border border-blue-300 rounded-md py-1 px-2 text-sm focus-ring-blue-500 focus:border-blue-500 mt-1"
+                                                        className="w-full border border-blue-300 rounded-md py-1 px-2 text-sm focus:ring-blue-500 focus:border-blue-500 mt-1"
                                                         step="100"
                                                     /> S/
                                                     <select
@@ -399,13 +338,13 @@ const Gastos = () => {
                                                         type="text"
                                                         value={newVariable.categoria}
                                                         onChange={(e) => setNewVariable({ ...newVariable, categoria: e.target.value })}
-                                                        className="w-full border border-purple-300 rounded-md py-1 px-2 text-sm focus-ring-purple-500 focus:border-purple-500"
+                                                        className="w-full border border-purple-300 rounded-md py-1 px-2 text-sm focus:ring-purple-500 focus:border-purple-500"
                                                     /> Categoría
                                                     <input
                                                         type="number"
                                                         value={newVariable.monto}
                                                         onChange={(e) => setNewVariable({ ...newVariable, monto: e.target.value })}
-                                                        className="w-full border border-purple-300 rounded-md py-1 px-2 text-sm focus-ring-purple-500 focus:border-purple-500 mt-1"
+                                                        className="w-full border border-purple-300 rounded-md py-1 px-2 text-sm focus:ring-purple-500 focus:border-purple-500 mt-1"
                                                         step="100"
                                                     /> S/
                                                     <input
@@ -459,7 +398,16 @@ const Gastos = () => {
                 {/* Deudas por pagar */}
                 <div className="bg-white rounded-lg shadow-sm border border-gray-100 mb-4">
                     <div className="px-4 py-3">
-                        <h2 className="text-sm font-medium text-gray-700 mb-3">Deudas por pagar</h2>
+                        <div className="flex items-center justify-between mb-3">
+                            <h2 className="text-sm font-medium text-gray-700">Deudas por pagar</h2>
+                            <button
+                                type="button"
+                                onClick={handleShowForm}
+                                className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                            >
+                                <FaPlus size={10} /> {showFormDeuda ? 'Cancelar' : 'Nueva deuda'}
+                            </button>
+                        </div>
                         {rawDeudas.length === 0 ? (
                             <p className="text-gray-500">No hay deudas registradas</p>
                         ) : (
@@ -468,7 +416,7 @@ const Gastos = () => {
                                     const saldo = Number(d.monto_total - d.monto_pagado);
                                     const vencida = d.fecha_vencimiento && new Date(d.fecha_vencimiento) < new Date();
                                     return (
-                                        <div key={d.id} className="flex items-center justify-between p-2 rounded-md {saldo > 0 ? 'bg-red-50' : 'bg-green-50'}">
+                                        <div key={d.id} className={`flex items-center justify-between p-2 rounded-md ${saldo > 0 ? 'bg-red-50' : 'bg-green-50'}`}>
                                             <div className="flex items-center gap-2">
                                                 <span className="font-medium text-gray-800">{d.acreedor}</span>
                                                 <span className="text-xs text-gray-400">{d.tipo || ''}</span>
@@ -479,9 +427,9 @@ const Gastos = () => {
                                                 <p className="text-xs text-gray-400">Abonado</p>
                                                 <p className="text-lg font-bold text-amber-600">{Number(d.monto_pagado).toFixed(2)}</p>
                                             </div>
-                                            <div className="text-right text-sm {vencida ? 'text-red-500' : 'text-green-500'}">
+                                            <div className={`text-right text-sm ${vencida ? 'text-red-500' : 'text-green-500'}`}>
                                                 <p className="font-bold">Saldo: S/ {saldo.toFixed(2)}</p>
-                                                <p className="text-[10px] {vencida ? 'font-bold text-red-600' : ''}">{vencida ? 'VENCIDA' : 'Pendiente hasta ' + (d.fecha_vencimiento || '—')}</p>
+                                                <p className={`text-[10px] ${vencida ? 'font-bold text-red-600' : ''}`}>{vencida ? 'VENCIDA' : 'Pendiente hasta ' + (d.fecha_vencimiento || '—')}</p>
                                             </div>
                                             <button
                                                 type="button"

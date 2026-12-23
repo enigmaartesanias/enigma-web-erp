@@ -5,7 +5,6 @@ import toast, { Toaster } from 'react-hot-toast';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { materialesDB } from '../../../utils/materialesNeonClient';
-import { CANALES, CANAL_DEFAULT, etiquetaCanal } from '../../../utils/canalesVenta';
 import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 
 const hoy = () => {
@@ -20,7 +19,6 @@ const vacio = () => ({
     precio: '',
     costo: '',
     cantidad: 1,
-    canal_venta: CANAL_DEFAULT,
 });
 
 export default function StockInicial() {
@@ -76,12 +74,11 @@ export default function StockInicial() {
             },
         ]);
 
-        // Mantener categoría, material y canal para cargar rápido la siguiente pieza
+        // Mantener categoría y material para cargar rápido la siguiente pieza
         setForm((prev) => ({
             ...vacio(),
             categoria: prev.categoria,
             material: prev.material,
-            canal_venta: prev.canal_venta,
         }));
     };
 
@@ -262,25 +259,7 @@ export default function StockInicial() {
                         </div>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
-                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                            Canal de venta
-                        </label>
-                        <select
-                            value={form.canal_venta}
-                            onChange={(e) => setField('canal_venta', e.target.value)}
-                            className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-1 focus:ring-gray-400"
-                        >
-                            {CANALES.map((c) => (
-                                <option key={c.value} value={c.value}>{c.label}</option>
-                            ))}
-                        </select>
-                        <span className="text-[10px] text-gray-400">
-                            “Solo WhatsApp” no se publica en la web.
-                        </span>
-                    </div>
-
-                    <p className="text-[10px] text-gray-400 mt-2">
+                    <p className="text-[10px] text-gray-400 mt-3 border-t border-gray-100 pt-3">
                         El código se genera solo al guardar (ej. ARE-ALP-001). Una pieza = una unidad.
                         El precio puede quedar en 0: no se podrá vender hasta fijarlo.
                     </p>
@@ -310,9 +289,6 @@ export default function StockInicial() {
                                         <p className="text-[10px] text-gray-400 uppercase tracking-wide">
                                             {it.categoria} · {it.material} · S/ {Number(it.precio).toFixed(2)}
                                             {it.costo > 0 ? ` · costo S/ ${Number(it.costo).toFixed(2)}` : ''}
-                                        </p>
-                                        <p className="text-[10px] text-gray-400">
-                                            {etiquetaCanal(it.canal_venta)}
                                         </p>
                                     </div>
                                     <span className="font-bold text-gray-700 whitespace-nowrap">×{it.cantidad}</span>

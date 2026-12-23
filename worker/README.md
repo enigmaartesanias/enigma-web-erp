@@ -1,7 +1,12 @@
 # enigma-terminal
 
-Worker de solo lectura que traduce preguntas en español a SQL, lo valida y lo ejecuta
-sobre Neon. Solo puede leer `clientes`, `pedidos`, `detalles_pedido` y `pagos`.
+Worker de solo lectura que responde preguntas del ERP en español. Primero usa un
+parser local de filtros (sin IA); si no entiende la pregunta, pide a la IA solo un JSON
+de filtros que se valida y se convierte en SQL fijo y parametrizado. Solo puede leer
+`clientes`, `pedidos`, `detalles_pedido` y `pagos`.
+
+`USAR_SQL_IA = "true"` en `wrangler.toml` reactiva el método anterior (la IA genera SQL);
+por defecto está en `"false"`.
 
 ## Endpoints
 
@@ -142,8 +147,9 @@ cd worker
 node test/e2e.mjs
 ```
 
-Cubre: validador de SQL, permisos reales del rol en Neon, cinco preguntas reales contra
-OpenRouter y el rechazo de peticiones sin token o con token inválido.
+Cubre: validador de SQL, permisos reales del rol en Neon, preguntas locales comparadas
+contra consultas directas a la base, faltas de datos y rechazo de peticiones sin token o
+con token inválido. Las pruebas locales no llaman a OpenRouter.
 
 ## Despliegue
 

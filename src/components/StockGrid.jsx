@@ -117,7 +117,11 @@ const StockGrid = () => {
                     .limit(8);
 
                 if (error) throw error;
-                setProductos((data || []).filter(esStockInmediato).slice(0, 4));
+                setProductos(
+                    (data || [])
+                        .filter(esStockInmediato)
+                        .slice(0, 4)
+                );
             } catch (err) {
                 console.error('Error al cargar productos en stock inmediato:', err.message);
                 setProductos([]);

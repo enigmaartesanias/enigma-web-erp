@@ -11,7 +11,6 @@ import {
     getWebProductos, enviarProductoAWeb, sincronizarStockSeguro,
     importarWebLote, resumirImportacionWeb, desvincularWeb
 } from '../../../utils/webSyncClient';
-import { esCanalWeb, etiquetaCanal } from '../../../utils/canalesVenta';
 
 const norm = (value) => String(value || '').trim().toUpperCase();
 
@@ -59,7 +58,7 @@ export default function RevisionWeb() {
         try {
             const [erpRows, webRows, prodRows] = await Promise.all([
                 productosExternosDB.getAll(),
-                getWebProductos(),
+                getWebProductos({ soloStock: true }),
                 produccionDB.getAll(),
             ]);
             setErp(erpRows || []);
@@ -76,7 +75,7 @@ export default function RevisionWeb() {
 
     useEffect(() => { cargar(); }, [cargar]);
 
-    const { webPorCodigo, erpPorCodigo, sinVincular, diferencias, huerfanos } = useMemo(() => {
+    const { webPorCodigo, sinVincular, diferencias, huerfanos } = useMemo(() => {
         const webPorCodigo = new Map();
         const erpPorCodigo = new Map();
         for (const row of web) {
@@ -103,11 +102,11 @@ export default function RevisionWeb() {
                 diferencias.push({ web: row, erp: erpRow, webQty, erpQty });
             }
         }
-        return { webPorCodigo, erpPorCodigo, sinVincular, diferencias, huerfanos };
+        return { webPorCodigo, sinVincular, diferencias, huerfanos };
     }, [erp, web]);
 
     const erpSinWeb = useMemo(
-        () => erp.filter((p) => esCanalWeb(p.canal_venta) && !webPorCodigo.has(norm(p.codigo_usuario))),
+        () => erp.filter((p) => !webPorCodigo.has(norm(p.codigo_usuario))),
         [erp, webPorCodigo]
     );
 
@@ -198,11 +197,11 @@ export default function RevisionWeb() {
 
                 <Section
                     title="1. Piezas del ERP que aún no están en la web"
-                    hint="Marcadas “Solo Web” o “Web + WhatsApp”. Enviar crea un borrador sin foto ni precio público."
+                    hint="Toda pieza del inventario sin fila web. Enviar crea un borrador sin foto ni precio público."
                     count={erpSinWeb.length}
                     tone="amber"
                 >
-                    {erpSinWeb.length === 0 ? <Empty text="Todo lo que va a la web ya fue enviado." /> : (
+                    {erpSinWeb.length === 0 ? <Empty text="Todas las piezas del ERP ya están en la web." /> : (
                         <div className="divide-y divide-black/5">
                             {erpSinWeb.map((p) => (
                                 <div key={p.id} className="px-4 py-2.5 flex items-center gap-3 text-xs">
@@ -210,7 +209,7 @@ export default function RevisionWeb() {
                                     <div className="min-w-0 flex-1">
                                         <p className="font-semibold text-gray-800 truncate">{p.nombre}</p>
                                         <p className="text-[10px] text-gray-500 font-mono">
-                                            {p.codigo_usuario} · {etiquetaCanal(p.canal_venta)} · stock {p.stock_actual}
+                                            {p.codigo_usuario} · stock {p.stock_actual}
                                         </p>
                                     </div>
                                     <button
@@ -227,12 +226,12 @@ export default function RevisionWeb() {
                 </Section>
 
                 <Section
-                    title="2. Piezas de la web sin código de inventario"
-                    hint="Piezas históricas. Al importar se crean con su cantidad actual y canal “Web + WhatsApp”. No se tocan fotos ni precios."
+                    title="2. Piezas de stock de la web sin código de inventario"
+                    hint="Solo piezas de stock. El portafolio no se migra a Neon. Al vincular se crean en el ERP con su cantidad actual."
                     count={sinVincular.length}
                     tone="sky"
                 >
-                    {sinVincular.length === 0 ? <Empty text="Todas las piezas web están vinculadas." /> : (
+                    {sinVincular.length === 0 ? <Empty text="Todas las piezas de stock están vinculadas." /> : (
                         <>
                             <div className="px-4 py-3 bg-white/60 border-b border-black/5 flex flex-wrap items-center justify-between gap-2">
                                 <div className="text-[11px] text-sky-900">
@@ -391,7 +390,7 @@ export default function RevisionWeb() {
                             <ul className="text-[11px] text-gray-500 space-y-1 list-disc pl-4">
                                 <li>Se crea una pieza de inventario por cada fila sin código.</li>
                                 <li>Cantidad = la que hoy muestra la web; las demás quedan en 0.</li>
-                                <li>Canal: “Web + WhatsApp”. Precio tomado de la web.</li>
+                                <li>Canal: “En web”. Precio tomado de la web.</li>
                                 <li>No se modifican fotos, precios ni categorías del catálogo.</li>
                             </ul>
                         </div>

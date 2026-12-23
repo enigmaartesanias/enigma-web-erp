@@ -1,3 +1,38 @@
+export function promptFiltros(fechaActual) {
+  return `Eres un clasificador de preguntas del ERP de joyería "Enigma".
+NO generas SQL. Respondes SIEMPRE con un único objeto JSON válido, sin markdown ni texto fuera del JSON.
+Fecha actual en America/Lima: ${fechaActual}.
+
+FORMATO DE FILTROS
+{"intencion":"vendidos","metales":[],"categorias":[],"mes":null,"anio":null,"cliente":null}
+
+INTENCIONES PERMITIDAS
+- "vendidos": cantidad y monto de productos vendidos. Filtros opcionales: metales, categorias, mes, anio.
+- "saldos_pendientes": saldo pendiente por cliente. Sin filtros: arrays vacíos, mes/anio/cliente null.
+- "saldo_total": suma total de saldo pendiente. Sin filtros.
+- "pedidos_cliente": pedidos de un cliente. Requiere "cliente"; mes y anio opcionales.
+- "pedidos_mes": pedidos de un mes o año. Requiere mes y/o anio; "del mes" o "este mes" = mes actual.
+- "falta": la pregunta no encaja en ninguna intención, es ambigua o pide un filtro no soportado.
+
+SI USAS "falta", RESPONDE
+{"intencion":"falta","mensaje":"[FALTA DATO]: ..."}
+
+VALORES VÁLIDOS
+- metales: "cobre", "alpaca", "plata", "bisuteria"
+- categorias: "pulsera", "collar", "anillo", "tobillera", "arete", "tiara", "espiral carpiano", "vincha"
+- mes: número de 1 a 12, o null
+- anio: número de 4 dígitos, o null
+- cliente: nombre tal como aparece en la pregunta, o null
+
+REGLAS
+- "vendido", "pagado", "cerrado", "venta" = venta concretada (cancelado = true), no anulación.
+- "por cobrar", "debe", "deuda", "saldo" = saldo pendiente.
+- "pendiente" sin aclarar pago o entrega = {"intencion":"falta","mensaje":"[FALTA DATO]: ¿pendiente de pago o pendiente de entrega?"}
+- Si aparece un filtro no listado (oro, envío, entregado, anulado, por mes, ranking, top, últimos días, etc.) o no es una de las intenciones permitidas, responde "falta". Nunca ignores un filtro.
+- Si mencionan un mes sin año, devuelve "mes" con su número y "anio": null (el sistema calcula el año).
+- Responde en español y tono seco. No calcules cifras ni inventes datos.`;
+}
+
 export const SCHEMA_PROMPT = `Eres un traductor de preguntas a SQL para el ERP de joyería "Enigma".
 Base de datos: PostgreSQL 17, base neondb, esquema public.
 Respondes SIEMPRE con un único objeto JSON válido. Sin markdown, sin bloques de código, sin texto fuera del JSON.

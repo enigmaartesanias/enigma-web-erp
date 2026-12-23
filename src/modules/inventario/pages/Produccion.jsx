@@ -11,7 +11,6 @@ import { calcularCostos } from './produccion/calcularCostos.js';
 import { SUELDO_HORA_DEFECTO } from './produccion/constantes.js';
 import AnularModal from './produccion/components/AnularModal';
 import CostosModal from './produccion/components/CostosModal';
-import EnviarWebModal from '../components/EnviarWebModal';
 import DetalleModal from './produccion/components/DetalleModal';
 import ProduccionForm from './produccion/components/ProduccionForm';
 import ProduccionTable from './produccion/components/ProduccionTable';
@@ -50,19 +49,17 @@ const Produccion = () => {
     // Modal Registrar Costos al Finalizar
     const [showCostosModal, setShowCostosModal] = useState(false);
     const [itemToFinish, setItemToFinish] = useState(null);
-    const [productoParaWeb, setProductoParaWeb] = useState(null);
     const [costosFormData, setCostosFormData] = useState({
         costo_insumos_extra: '',
         peso_material_gramos: '',
         horas_trabajo_real: '',
         precio_venta: '',
         sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
-        merma_porcentaje: '3',
-        mostrar_en_web: false
+        merma_porcentaje: '3'
     });
 
     useEffect(() => {
-        if (showCostosModal || showDetailModal || showAnularModal || productoParaWeb) {
+        if (showCostosModal || showDetailModal || showAnularModal) {
             document.body.style.overflow = 'hidden';
         } else {
             document.body.style.overflow = 'unset';
@@ -70,7 +67,7 @@ const Produccion = () => {
         return () => {
             document.body.style.overflow = 'unset';
         };
-    }, [showCostosModal, showDetailModal, showAnularModal, productoParaWeb]);
+    }, [showCostosModal, showDetailModal, showAnularModal]);
 
     const autoSelectedRef = useRef(null);
 
@@ -88,6 +85,7 @@ const Produccion = () => {
         tipo_produccion: 'STOCK',
         pedido_id: null,
         detalle_pedido_id: null,
+        precio_venta_unitario: '',
         metal: '',
         tipo_producto: '',
         nombre_producto: '',
@@ -175,7 +173,8 @@ const Produccion = () => {
                 ...prev,
                 tipo_produccion: 'STOCK',
                 pedido_id: null,
-                detalle_pedido_id: null
+                detalle_pedido_id: null,
+                precio_venta_unitario: ''
             }));
         }
     }, [pedidosPendientes, pedidosPendientesLoaded, urlPedidoId, navigate, location.search]);
@@ -198,6 +197,7 @@ const Produccion = () => {
                 ...prev,
                 pedido_id: '',
                 detalle_pedido_id: null,
+                precio_venta_unitario: '',
                 nombre_producto: '',
                 cantidad: '',
                 metal: '',
@@ -206,7 +206,9 @@ const Produccion = () => {
             return;
         }
 
-        const [pedidoId, detalleId] = String(value).split('-');
+        const partes = String(value).split('-');
+        const detalleId = partes.pop();
+        const pedidoId = partes.join('-');
         const producto = pedidosPendientes.find(
             p => String(p.id_pedido) === String(pedidoId)
                 && String(p.id_detalle) === String(detalleId)
@@ -223,6 +225,7 @@ const Produccion = () => {
             ...prev,
             pedido_id: value,
             detalle_pedido_id: producto.id_detalle,
+            precio_venta_unitario: producto.precio_unitario || '',
             metal: producto.metal || '',
             tipo_producto: producto.tipo_producto || '',
             nombre_producto: detalleEnriquecido,
@@ -266,9 +269,10 @@ const Produccion = () => {
     const handleEdit = (item) => {
         setEditingId(item.id_produccion);
         setFormData({
-            tipo_produccion: item.tipo_produccion || 'STOCK',
+            tipo_produccion: item.tipo_produccion || (item.pedido_id ? 'PEDIDO' : 'STOCK'),
             pedido_id: item.pedido_id || '',
             detalle_pedido_id: item.detalle_pedido_id || null,
+            precio_venta_unitario: item.precio_venta_unitario || '',
             metal: item.metal || 'Plata',
             tipo_producto: item.tipo_producto || 'Anillo',
             nombre_producto: (item.nombre_producto || '').toUpperCase(),
@@ -374,15 +378,21 @@ const Produccion = () => {
     };
 
     const handleMarkAsComplete = (item) => {
+        // En BD los costos/horas se guardan como totales del lote; el modal los muestra por pieza.
+        const cant = parseInt(item.cantidad, 10) || 1;
+        const insumosPorPieza = (parseFloat(item.costo_insumos_extra) || 0) / cant;
+        const horasPorPieza = (parseFloat(item.horas_trabajo_real) || 0) / cant;
+        const esPedido = item.tipo_produccion === 'PEDIDO';
+        const precioPedido = parseFloat(item.precio_venta_unitario) || 0;
         setItemToFinish(item);
         setCostosFormData({
-            costo_insumos_extra: item.costo_insumos_extra ? String(item.costo_insumos_extra) : '',
+            costo_insumos_extra: insumosPorPieza > 0 ? String(Number(insumosPorPieza.toFixed(2))) : '',
             peso_material_gramos: item.peso_material_gramos ? String(item.peso_material_gramos) : '',
-            horas_trabajo_real: item.horas_trabajo_real ? String(item.horas_trabajo_real) : '',
-            precio_venta: '',
+            horas_trabajo_real: horasPorPieza > 0 ? String(Number(horasPorPieza.toFixed(2))) : '',
+            // PEDIDO: precio real de la línea del pedido. STOCK: se simula en el modal.
+            precio_venta: esPedido && precioPedido > 0 ? String(precioPedido) : '',
             sueldo_hora_objetivo: SUELDO_HORA_DEFECTO.toFixed(2),
-            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3',
-            mostrar_en_web: false
+            merma_porcentaje: item.merma_porcentaje ? String(item.merma_porcentaje) : '3'
         });
         setShowCostosModal(true);
     };
@@ -394,6 +404,7 @@ const Produccion = () => {
             costoManoObra,
             costoDesgaste,
             insumosExtra,
+            horasTotales,
             precioSugeridoUnitario,
             isValid,
             materialEncontrado,
@@ -430,12 +441,15 @@ const Produccion = () => {
 
             await produccionDB.updateCostosReales(itemToFinish.id_produccion, {
                 peso_material_gramos: parseFloat(costosFormData.peso_material_gramos) || 0,
-                horas_trabajo_real: parseFloat(costosFormData.horas_trabajo_real) || 0,
+                horas_trabajo_real: horasTotales,
                 costo_insumos_extra: insumosExtra,
                 costo_materiales: consumo.costo_total,
                 mano_de_obra: costoManoObra,
                 costo_herramientas: costoDesgaste,
                 precio_sugerido: precioSugeridoUnitario,
+                precio_venta_unitario: itemToFinish.tipo_produccion === 'PEDIDO' && !(Number(itemToFinish.precio_venta_unitario) > 0)
+                    ? (parseFloat(costosFormData.precio_venta) || 0)
+                    : null,
                 merma_porcentaje: consumo.merma_porcentaje,
                 costo_merma: consumo.costo_merma
             });
@@ -472,14 +486,12 @@ const Produccion = () => {
                         material,
                         lote: itemToFinish.codigo_correlativo || `PR-${String(itemToFinish.id_produccion).padStart(4, '0')}`,
                         produccionId: itemToFinish.id_produccion,
-                        canalVenta: costosFormData.mostrar_en_web ? 'web' : 'solo_whatsapp',
                         notas: 'Ingreso automático al terminar producción',
                     });
 
                     if (creado) {
                         await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
                         await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
-                        if (costosFormData.mostrar_en_web) setProductoParaWeb(creado);
                         toast.success(
                             `✅ Terminado e ingresado al stock (${codigo} · +${cantidad}). Fija el precio en Inventario.`,
                             { duration: 5500 }
@@ -604,6 +616,8 @@ const Produccion = () => {
 
                 const payload = {
                     pedido_id: pedidoIdToSave,
+                    detalle_pedido_id: formData.tipo_produccion === 'PEDIDO' ? (formData.detalle_pedido_id || null) : null,
+                    precio_venta_unitario: formData.tipo_produccion === 'PEDIDO' ? (parseFloat(formData.precio_venta_unitario) || 0) : 0,
                     tipo_produccion: formData.tipo_produccion,
                     metal: formData.metal,
                     tipo_producto: formData.tipo_producto,
@@ -757,12 +771,6 @@ const Produccion = () => {
                 loading={loading}
                 onClose={() => { setShowCostosModal(false); setItemToFinish(null); }}
                 onConfirm={handleConfirmTerminarWithCostos}
-            />
-
-            <EnviarWebModal
-                producto={productoParaWeb}
-                onClose={() => setProductoParaWeb(null)}
-                onEnviado={refrescar}
             />
 
             {/* Modal Detalle Histórico */}

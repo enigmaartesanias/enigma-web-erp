@@ -83,19 +83,19 @@ export const gastosDB = {
         }
     },
 
-    // Quick Update (para editar montos o detalles simples)
+    // Quick Update (solo actualiza los campos enviados)
     async update(id, data) {
         try {
-            const [updated] = await sql`
-                UPDATE gastos 
-                SET 
-                    categoria = ${data.categoria},
-                    descripcion = ${data.descripcion},
-                    monto = ${data.monto},
-                    fecha_vencimiento = ${data.fecha_vencimiento}
-                WHERE id_gasto = ${id}
-                RETURNING *
-            `;
+            const permitidos = ['categoria', 'descripcion', 'monto', 'fecha_vencimiento', 'estado', 'fecha_pago'];
+            const campos = permitidos.filter(k => Object.prototype.hasOwnProperty.call(data, k));
+            if (campos.length === 0) return null;
+            const sets = campos.map((k, i) => `${k} = $${i + 1}`).join(', ');
+            const valores = campos.map(k => data[k]);
+            valores.push(id);
+            const [updated] = await sql.query(
+                `UPDATE gastos SET ${sets} WHERE id_gasto = $${valores.length} RETURNING *`,
+                valores
+            );
             return updated;
         } catch (error) {
             console.error('Error updating gasto detail:', error);

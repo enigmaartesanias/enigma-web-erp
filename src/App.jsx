@@ -16,6 +16,7 @@ import DashboardMaster from './pages/DashboardMaster';
 import CompartirPrecios from './pages/CompartirPrecios';
 import ColeccionCobre from './pages/ColeccionCobre';
 import StockPage from './pages/StockPage';
+import AccesiblesPage from './pages/AccesiblesPage';
 import BitacoraTaller from './pages/BitacoraTaller';
 import AndruDonaldsCollection from './pages/AndruDonaldsCollection';
 import ElOficioEditorial from './views/ElOficioEditorial';
@@ -38,6 +39,7 @@ import AdminPanel from './components/AdminPanel';
 import CarouselAdmin from './components/CarouselAdmin';
 import CategoriaAdmin from './components/CategoriaAdmin';
 import ProductoAdmin from './components/ProductoAdmin';
+import ProductoStockAdmin from './components/ProductoStockAdmin';
 import Pedidos from './components/Pedidos';
 import ReportePedidos from './components/ReportePedidos';
 import ReporteCodigosQR from './components/ReporteCodigosQR';
@@ -49,6 +51,7 @@ import Cotizacion from './components/Cotizacion';
 import InventarioHome from './modules/inventario/pages/InventarioHome';
 import Produccion from './modules/inventario/pages/Produccion';
 import ProduccionReporte from './modules/inventario/pages/ProduccionReporte';
+import ManualProduccion from './modules/inventario/pages/ManualProduccion';
 import Ventas from './modules/inventario/pages/Ventas';
 import Catalogo from './modules/inventario/pages/Catalogo';
 import Compras from './modules/inventario/pages/Compras';
@@ -79,7 +82,8 @@ const MainContent = () => {
     useEffect(() => {
         if (
             !location.pathname.startsWith('/producto/') &&
-            !location.pathname.startsWith('/bitacora')
+            !location.pathname.startsWith('/bitacora') &&
+            location.pathname !== '/piezas'
         ) {
             document.title = 'Enigma Artesanías y Accesorios - Joyería Artesanal Peruana';
         }
@@ -105,7 +109,7 @@ const MainContent = () => {
         location.pathname.startsWith('/terminal') ||
         location.pathname.startsWith('/dashboard');
 
-    const hideHeaderFooter = isAdmin || isInventarioModule;
+    const hideHeaderFooter = isAdmin || isInventarioModule || location.pathname === '/piezas';
 
     return (
         <>
@@ -122,6 +126,7 @@ const MainContent = () => {
                 <Route path="/el-oficio" element={<ElOficioEditorial />} />
                 <Route path="/cobre" element={<ColeccionCobre />} />
                 <Route path="/stock" element={<StockPage />} />
+                <Route path="/piezas" element={<AccesiblesPage />} />
                 <Route path="/bitacora" element={<BitacoraTaller />} />
                 <Route path="/carrusel" element={<PublicCarousel />} />
                 <Route path="/andru-donalds" element={<AndruDonaldsCollection />} />
@@ -138,6 +143,7 @@ const MainContent = () => {
                 <Route path="/admin/carrusel" element={<PrivateRoute><CarouselAdmin /></PrivateRoute>} />
                 <Route path="/admin/categoria" element={<PrivateRoute><CategoriaAdmin /></PrivateRoute>} />
                 <Route path="/admin/productos" element={<PrivateRoute><ProductoAdmin /></PrivateRoute>} />
+                <Route path="/admin/stock" element={<PrivateRoute><ProductoStockAdmin /></PrivateRoute>} />
                 <Route path="/admin/pedidos" element={<PrivateRoute><Pedidos /></PrivateRoute>} />
                 <Route path="/admin/reportes" element={<PrivateRoute><ReportePedidos /></PrivateRoute>} />
                 <Route path="/admin/codigos-qr" element={<PrivateRoute><ReporteCodigosQR /></PrivateRoute>} />
@@ -146,6 +152,7 @@ const MainContent = () => {
                 <Route path="/admin/cotizacion" element={<PrivateRoute><Cotizacion /></PrivateRoute>} />
                 <Route path="/inventario-home" element={<PrivateRoute><InventarioHome /></PrivateRoute>} />
                 <Route path="/produccion" element={<PrivateRoute><Produccion /></PrivateRoute>} />
+                <Route path="/produccion/manual" element={<PrivateRoute><ManualProduccion /></PrivateRoute>} />
                 <Route path="/produccion-reporte" element={<PrivateRoute><ProduccionReporte /></PrivateRoute>} />
                 <Route path="/ventas" element={<PrivateRoute><Ventas /></PrivateRoute>} />
                 <Route path="/catalogo-inventario" element={<PrivateRoute><Catalogo /></PrivateRoute>} />

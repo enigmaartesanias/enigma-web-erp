@@ -3,7 +3,7 @@ import Slider from 'react-slick';
 import 'slick-carousel/slick/slick.css';
 import 'slick-carousel/slick/slick-theme.css';
 import { supabase } from '../supabaseClient';
-import { filtrarVisibles } from '../utils/webPublic';
+import { esPortafolio } from '../utils/webPublic';
 import { Link } from 'react-router-dom';
 
 // ── Flechas finas (solo escritorio): chevron delgado, sin círculo ni fondo ──
@@ -76,7 +76,7 @@ const CategoriaShowcase = () => {
                     .eq('is_novedoso', true)
                     .order('created_at', { ascending: false });
                 if (error) throw error;
-                setProductos(filtrarVisibles(data || []));
+                setProductos((data || []).filter(esPortafolio));
             } catch (err) {
                 console.error('Error al cargar productos:', err.message);
                 setError('No se pudieron cargar los productos.');

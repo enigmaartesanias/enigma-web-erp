@@ -1,6 +1,8 @@
 import { neon } from "@neondatabase/serverless";
-import { SCHEMA_PROMPT } from "./prompt.js";
+import { SCHEMA_PROMPT, promptFiltros } from "./prompt.js";
 import { validateSql, ValidationError, MAX_ROWS } from "./validateSql.js";
+import { parsearPregunta, validarFiltrosIA, fechaActualLima, motivoFalta } from "./parser.js";
+import { construirConsulta } from "./consultas.js";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free";
@@ -194,7 +196,7 @@ function isRetryable(err) {
   );
 }
 
-async function callModel(env, question, history, deadline) {
+async function callModel(env, question, history, deadline, systemPrompt = SCHEMA_PROMPT) {
   if (!env.OPENROUTER_API_KEY) {
     const err = new Error("Falta OPENROUTER_API_KEY");
     err.code = "CONFIG";
@@ -203,7 +205,7 @@ async function callModel(env, question, history, deadline) {
 
   const limite = deadline || Date.now() + REQUEST_DEADLINE_MS;
   const messages = [
-    { role: "system", content: SCHEMA_PROMPT },
+    { role: "system", content: systemPrompt },
     ...history,
     { role: "user", content: question },
   ];
@@ -283,7 +285,7 @@ async function callModel(env, question, history, deadline) {
   throw lastError || new Error("Ningún modelo respondió");
 }
 
-async function executeSql(env, query, deadline) {
+async function executeSql(env, query, deadline, params = []) {
   if (!env.DATABASE_URL) {
     const err = new Error("Falta DATABASE_URL");
     err.code = "CONFIG";
@@ -305,7 +307,7 @@ async function executeSql(env, query, deadline) {
   );
   try {
     const rows = await Promise.race([
-      sql.query(query),
+      params.length ? sql.query(query, params) : sql.query(query),
       new Promise((_, reject) => {
         controller.signal.addEventListener("abort", () => {
           const err = new Error("La consulta a la base de datos tardó demasiado. Intenta de nuevo.");
@@ -320,8 +322,112 @@ async function executeSql(env, query, deadline) {
   }
 }
 
+function contextoPrevio(history, ahora) {
+  let contexto = null;
+  for (const mensaje of history || []) {
+    if (!mensaje || mensaje.role !== "user" || typeof mensaje.content !== "string") continue;
+    contexto = parsearPregunta(mensaje.content, { ahora, previo: contexto });
+  }
+  return contexto;
+}
+
+function fechaLimaTexto(ahora) {
+  const { anio, mes, dia } = fechaActualLima(ahora);
+  const mm = String(mes).padStart(2, "0");
+  const dd = String(dia).padStart(2, "0");
+  return `${anio}-${mm}-${dd}`;
+}
+
+async function ejecutarFiltros(env, filtros, model, limite, extra = {}) {
+  const consulta = construirConsulta(filtros);
+  const finalSql = validateSql(consulta.sql);
+  const sqlInicio = Date.now();
+  const rows = await executeSql(env, finalSql, limite, consulta.params);
+  const sqlMs = Date.now() - sqlInicio;
+  const columns = rows.length ? Object.keys(rows[0]) : [];
+  const avisos = [...consulta.avisos];
+
+  if (filtros.intencion === "pedidos_cliente" && rows.length) {
+    const clientes = [...new Set(rows.map((r) => r.cliente).filter(Boolean))];
+    if (clientes.length > 1) {
+      avisos.push(`El nombre coincide con varios clientes: ${clientes.slice(0, 5).join(", ")}.`);
+    }
+  }
+  if (avisos.length > 5) avisos.length = 5;
+
+  const timing = {
+    event: "timing",
+    tipo: "sql",
+    modelo: model,
+    sqlMs,
+    rowCount: rows.length,
+  };
+  if (extra.parserMs != null) timing.parserMs = extra.parserMs;
+  if (extra.modeloMs != null) timing.modeloMs = extra.modeloMs;
+  console.log(JSON.stringify(timing));
+
+  return {
+    tipo: "sql",
+    sql: finalSql,
+    columns,
+    rows,
+    rowCount: rows.length,
+    limit: MAX_ROWS,
+    avisos,
+    modelo: model,
+  };
+}
+
 export async function answerQuestion(env, question, history, deadline) {
   const limite = deadline || Date.now() + REQUEST_DEADLINE_MS;
+  const ahora = new Date();
+  const parserInicio = Date.now();
+  const previo = contextoPrevio(history, ahora);
+  const filtros = parsearPregunta(question, { ahora, previo });
+  const parserMs = Date.now() - parserInicio;
+
+  if (filtros) {
+    return ejecutarFiltros(env, filtros, "local", limite, { parserMs });
+  }
+
+  const usarSqlIA = String(env.USAR_SQL_IA || "").trim().toLowerCase() === "true";
+
+  if (!usarSqlIA) {
+    const motivo = motivoFalta(question);
+    if (motivo) {
+      console.log(JSON.stringify({ event: "timing", tipo: "falta", modelo: "local", parserMs }));
+      return { tipo: "falta", mensaje: motivo, avisos: [], modelo: "local" };
+    }
+
+    const modeloInicio = Date.now();
+    const { parsed, model } = await callModel(
+      env,
+      question,
+      history,
+      limite,
+      promptFiltros(fechaLimaTexto(ahora))
+    );
+    const modeloMs = Date.now() - modeloInicio;
+    const filtrosIA = validarFiltrosIA(parsed, { ahora });
+
+    if (!filtrosIA) {
+      console.log(JSON.stringify({ event: "timing", tipo: "falta", modeloMs, model }));
+      return {
+        tipo: "falta",
+        mensaje: "[FALTA DATO]: la pregunta no coincide con una consulta disponible. Reformula o sé más específico.",
+        avisos: [],
+        modelo: model,
+      };
+    }
+
+    if (filtrosIA.falta) {
+      console.log(JSON.stringify({ event: "timing", tipo: "falta", modeloMs, model }));
+      return { tipo: "falta", mensaje: filtrosIA.falta, avisos: [], modelo: model };
+    }
+
+    return ejecutarFiltros(env, filtrosIA, model, limite, { modeloMs });
+  }
+
   const modeloInicio = Date.now();
   const { parsed, model } = await callModel(env, question, history, limite);
   const modeloMs = Date.now() - modeloInicio;

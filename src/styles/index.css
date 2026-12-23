@@ -20,4 +20,16 @@
   input, button, select, textarea {
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* Sin flechas de subir/bajar en inputs numéricos (se escribe directo con teclado) */
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }

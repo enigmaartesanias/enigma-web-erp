@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
-import { CANALES, CANAL_DEFAULT } from '../../../utils/canalesVenta';
 import { sincronizarStockSeguro } from '../../../utils/webSyncClient';
 import QRCode from 'react-qr-code';
 import { FaTimes, FaBoxOpen, FaSpinner, FaSyncAlt, FaCheck } from 'react-icons/fa';
@@ -28,7 +27,6 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
     const [cantidad, setCantidad] = useState(item?.cantidad || 1);
     const [precio, setPrecio] = useState(precioSugerido);
     const [costo, setCosto] = useState(costoProduccion || '');
-    const [canal, setCanal] = useState(CANAL_DEFAULT);
     const [notas, setNotas] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -102,7 +100,6 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                 produccionId: item.id_produccion,
                 referenciaTipo: 'PRODUCCION',
                 referenciaId: String(item.id_produccion),
-                canalVenta: canal,
                 notas: notas.trim() || null,
             });
 
@@ -261,21 +258,6 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                                 />
                             </div>
                         </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                            Canal de venta
-                        </label>
-                        <select
-                            value={canal}
-                            onChange={(e) => setCanal(e.target.value)}
-                            className={`${inputBase} border-gray-300`}
-                        >
-                            {CANALES.map((c) => (
-                                <option key={c.value} value={c.value}>{c.label}</option>
-                            ))}
-                        </select>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">

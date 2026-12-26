@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { shareProduct } from '../utils/shareProduct';
 
 const css = `
 .ft{width:100%;background:#1a1816;padding:36px 0 28px;}
@@ -38,13 +39,18 @@ const css = `
 }
 `;
 
+const getProductIdFromPath = () => {
+  const match = window.location.pathname.match(/^\/producto\/([^/]+)/);
+  return match ? match[1] : null;
+};
+
 const Footer = () => {
-  // Guarda el último precio+título emitido por ProductoDetalle
-  const precioRef = useRef({ precio: '', titulo: '', region: 'peru' });
+  // Datos de la pieza publicados por ProductoDetalle para compartir desde el footer.
+  const productoRef = useRef(null);
 
   useEffect(() => {
     const handler = (e) => {
-      precioRef.current = e.detail;
+      productoRef.current = e.detail?.producto || null;
     };
     window.addEventListener('enigma:region-precio', handler);
     return () => window.removeEventListener('enigma:region-precio', handler);
@@ -52,28 +58,36 @@ const Footer = () => {
 
   const handleCompartir = async (e) => {
     e.preventDefault();
-    const isProductPage = window.location.pathname.startsWith('/producto/');
+    const productId = getProductIdFromPath();
+    const isProductPage = Boolean(productId);
     const isCatalogoPage = window.location.pathname.startsWith('/catalogo/');
     let shareUrl = window.location.href;
 
     if (isProductPage) {
-      const productId = window.location.pathname.split('/producto/')[1];
       shareUrl = `https://artesaniasenigma.com/producto/${productId}`;
+      const producto = productoRef.current;
+      const esLaPiezaActual = producto && String(producto.id) === String(productId);
+
+      if (esLaPiezaActual) {
+        try {
+          const result = await shareProduct(producto);
+          if (result.status === 'copied') {
+            alert('Mensaje copiado al portapapeles. Adjunta la imagen manualmente.');
+          } else if (result.status === 'error') {
+            alert('No se pudo compartir. Inténtalo de nuevo.');
+          }
+          return;
+        } catch (err) {
+          console.error('Error al compartir la pieza:', err);
+        }
+      }
     }
 
     let shareTitle = document.title || 'Enigma Artesanías';
     let shareText = 'Mira esta página de artesanías y accesorios increíbles.';
 
     if (isProductPage) {
-      const { precio, titulo, region } = precioRef.current;
-      if (precio) {
-        const esLocal = region === 'peru';
-        shareText = titulo
-          ? `✨ ${titulo} — ${precio}${esLocal ? ' (no incluye envío)' : ' (shipping included)'}`
-          : `Hecha a pedido — ${precio}`;
-      } else {
-        shareText = 'Hecha a pedido.';
-      }
+      shareText = 'Mira esta pieza de Enigma Artesanías.';
     } else if (isCatalogoPage) {
       const parts = decodeURIComponent(window.location.pathname).split('/');
       const materialUrl = parts[2] || 'all';

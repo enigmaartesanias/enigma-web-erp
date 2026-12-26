@@ -109,10 +109,16 @@ const ProductoDetalle = () => {
 
     const emitirPrecioRegion = (reg, prod) => {
         if (!prod) return;
-        const precioEfectivo = prod.price_offer ? prod.price_offer : prod.precio;
-        const precioStr = precioEfectivo ? `S/ ${Number(precioEfectivo).toFixed(2)} PEN` : '';
         window.dispatchEvent(new CustomEvent('enigma:region-precio', {
-            detail: { region: 'peru', precio: precioStr, titulo: prod.titulo }
+            detail: {
+                producto: {
+                    id: prod.id,
+                    titulo: prod.titulo,
+                    precio: prod.precio,
+                    precio_local: prod.precio_local,
+                    imagen_principal_url: prod.imagen_principal_url,
+                },
+            },
         }));
     };
 

@@ -26,14 +26,8 @@ const payload = {
   imagen2_url: '',
   imagen3_url: '',
   activo: false,
-  moneda: 'USD',
   orden: 0,
   is_novedoso: false,
-  shipping_info: 'Envíos a todo el Perú por Shalom y Olva Courier.',
-  payment_info: 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
-  custom_order_terms: 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
-  meta_descripcion: '',
-  palabras_clave: '',
 };
 
 let id = null;

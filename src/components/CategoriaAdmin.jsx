@@ -42,10 +42,7 @@ const ProductosAdmin = () => {
         slug: '',
         orden: 0,
         activo: true,
-        is_novedoso: false,
-        meta_descripcion: '',
-        palabras_clave: '',
-        moneda: 'USD'
+        is_novedoso: false
     });
 
     if (!user) {
@@ -257,9 +254,6 @@ const ProductosAdmin = () => {
             orden: 0,
             activo: true,
             is_novedoso: false,
-            meta_descripcion: '',
-            palabras_clave: '',
-            moneda: 'USD',
             material_id: ''
         });
         setEditingProducto(null);

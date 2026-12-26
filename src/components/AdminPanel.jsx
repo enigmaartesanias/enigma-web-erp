@@ -23,7 +23,7 @@ const AdminPanel = () => {
         const rows = data || [];
         setPendientes({
           portafolio: rows.filter((p) => p.is_ready_to_ship !== true
-            && (p.activo === false || !p.imagen_principal_url)).length,
+            && p.activo === false && !p.imagen_principal_url).length,
           stock: rows.filter((p) => p.is_ready_to_ship === true
             && (p.activo === false || !p.imagen_principal_url)).length,
         });
@@ -68,7 +68,7 @@ const AdminPanel = () => {
       desc: 'Modelos de referencia y pedidos a medida.',
       icon: ShoppingBag,
       accent: '#34D399',
-      badge: pendientes.portafolio ? `${pendientes.portafolio} pendientes` : null
+      badge: pendientes.portafolio ? `${pendientes.portafolio} por completar` : null
     },
     {
       to: '/admin/stock',
@@ -76,7 +76,7 @@ const AdminPanel = () => {
       desc: 'Piezas físicas, cantidad y disponibilidad.',
       icon: Boxes,
       accent: '#38BDF8',
-      badge: pendientes.stock ? `${pendientes.stock} pendientes` : null
+      badge: pendientes.stock ? `${pendientes.stock} por completar` : null
     },
     {
       to: '/admin/andru-donalds',

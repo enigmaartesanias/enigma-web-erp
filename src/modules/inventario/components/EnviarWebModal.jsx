@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
-import { FaTimes, FaGlobe, FaCopy, FaBoxOpen, FaSpinner, FaCheck } from 'react-icons/fa';
+import { FaTimes, FaGlobe, FaBoxOpen, FaSpinner, FaCheck } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { enviarProductoAWeb, crearFichaPortafolioDesdeErp } from '../../../utils/webSyncClient';
+import { enviarProductoAWeb } from '../../../utils/webSyncClient';
 
 // Modal que aparece al pulsar "Enviar a la web" en Inventario.
-// No pide foto: la foto y el precio se completan en el panel web.
+// Solo crea/actualiza el borrador de stock; la foto, el precio y la publicación
+// se completan en el panel web. La ficha de portafolio se crea aparte si hace falta.
 export default function EnviarWebModal({ producto, onClose, onEnviado }) {
-    const [stockWeb, setStockWeb] = useState(true);
-    const [portafolio, setPortafolio] = useState(false);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState(null);
 
@@ -15,50 +14,15 @@ export default function EnviarWebModal({ producto, onClose, onEnviado }) {
 
     const enviar = async () => {
         setError(null);
-        if (!stockWeb && !portafolio) {
-            setError('Elige al menos un destino: Stock web o Portafolio web.');
-            return;
-        }
-
         setSending(true);
         try {
-            const resumen = [];
-            const fallos = [];
-
-            if (stockWeb) {
-                try {
-                    await enviarProductoAWeb(producto, { estado: 'borrador' });
-                    resumen.push('Stock web');
-                } catch (err) {
-                    console.error(err);
-                    fallos.push(`Stock web: ${err.message || 'error'}`);
-                }
-            }
-
-            if (portafolio) {
-                try {
-                    const ficha = await crearFichaPortafolioDesdeErp(producto);
-                    resumen.push(ficha?.yaExistia ? 'Portafolio (ya existía)' : 'Portafolio web');
-                } catch (err) {
-                    console.error(err);
-                    fallos.push(`Portafolio: ${err.message || 'error'}`);
-                }
-            }
-
-            if (resumen.length > 0) {
-                onEnviado?.();
-                toast.success(
-                    `Enviado: ${resumen.join(' + ')}. Completa foto y precio en el panel web.`,
-                    { duration: 5500 }
-                );
-            }
-
-            if (fallos.length > 0) {
-                setError(fallos.join(' · '));
-                return;
-            }
-
+            await enviarProductoAWeb(producto, { estado: 'borrador' });
+            onEnviado?.();
+            toast.success('Enviado a la web. Completa foto y precio en el panel.', { duration: 5000 });
             onClose?.();
+        } catch (err) {
+            console.error(err);
+            setError(err.message || 'No se pudo enviar a la web.');
         } finally {
             setSending(false);
         }
@@ -82,44 +46,15 @@ export default function EnviarWebModal({ producto, onClose, onEnviado }) {
                 </div>
 
                 <div className="p-4 space-y-3">
-                    <p className="text-[11px] text-stone-500 leading-relaxed">
-                        Se crearán borradores en la web. La <strong>foto, el precio y la publicación</strong>
-                        {' '}se completan después en el panel de administración.
-                    </p>
-
-                    <label className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${stockWeb ? 'border-emerald-300 bg-emerald-50/60' : 'border-stone-200 bg-white'}`}>
-                        <input
-                            type="checkbox"
-                            checked={stockWeb}
-                            onChange={(e) => setStockWeb(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-0"
-                        />
+                    <div className="flex items-start gap-2.5 p-3 rounded-xl border border-emerald-300 bg-emerald-50/60">
+                        <FaBoxOpen size={12} className="text-emerald-600 mt-0.5" />
                         <span>
-                            <span className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
-                                <FaBoxOpen size={11} className="text-emerald-600" /> Stock web
-                            </span>
+                            <span className="block text-xs font-bold text-stone-800">Stock web</span>
                             <span className="block text-[10px] text-stone-500 mt-0.5">
-                                Aparece en la web como pieza en stock, con su cantidad.
+                                Se crea un borrador con su cantidad. La foto, el precio y la publicación se completan en la web.
                             </span>
                         </span>
-                    </label>
-
-                    <label className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${portafolio ? 'border-amber-300 bg-amber-50/60' : 'border-stone-200 bg-white'}`}>
-                        <input
-                            type="checkbox"
-                            checked={portafolio}
-                            onChange={(e) => setPortafolio(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-0"
-                        />
-                        <span>
-                            <span className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
-                                <FaCopy size={11} className="text-amber-600" /> Crear también ficha de Portafolio
-                            </span>
-                            <span className="block text-[10px] text-stone-500 mt-0.5">
-                                Modelo de referencia, sin cantidad ni código. Ideal si la foto está retocada.
-                            </span>
-                        </span>
-                    </label>
+                    </div>
 
                     {error && (
                         <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">

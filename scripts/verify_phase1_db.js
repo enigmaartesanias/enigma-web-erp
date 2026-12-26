@@ -13,12 +13,7 @@ const requiredColumns = [
   'price_offer',
   'weight_grams',
   'dimensions',
-  'material',
-  'process_technique',
-  'shipping_info',
-  'payment_info',
-  'custom_order_terms',
-  'short_description'
+  'material'
 ];
 
 async function verify() {

@@ -41,7 +41,6 @@ const DEFAULT_FORM_DATA = {
     material: '',
     titulo: '',
     descripcion: '',
-    short_description: '',
     imagen_principal_url: '',
     imagen2_url: '',
     imagen3_url: '',
@@ -55,14 +54,7 @@ const DEFAULT_FORM_DATA = {
     stock_quantity: 0,
     weight_grams: '',
     dimensions: '',
-    process_technique: '',
     estado_publicacion: 'borrador',
-    shipping_info: 'Envíos a todo el Perú por Shalom y Olva Courier.',
-    payment_info: 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
-    custom_order_terms: 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
-    meta_descripcion: '',
-    palabras_clave: '',
-    moneda: 'USD',
     workshop_desc: '',
     workshop_image: ''
 };
@@ -367,11 +359,8 @@ const ProductoStockAdmin = () => {
                 weight_grams: formData.weight_grams !== '' && formData.weight_grams !== null ? parseFloat(formData.weight_grams) : null,
                 dimensions: formData.dimensions?.trim() || null,
                 material: formData.material?.trim() || null,
-                process_technique: formData.process_technique?.trim() || null,
-                short_description: formData.short_description?.trim() || null,
-                shipping_info: formData.shipping_info?.trim() || 'Envíos a todo el Perú por Shalom y Olva Courier.',
-                payment_info: formData.payment_info?.trim() || 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
-                custom_order_terms: formData.custom_order_terms?.trim() || 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).'
+                workshop_desc: formData.workshop_desc?.trim() || null,
+                workshop_image: formData.workshop_image || null
             };
 
             // El estado de publicación ya no es columna de Supabase:
@@ -457,7 +446,6 @@ const ProductoStockAdmin = () => {
             material: producto.material || '',
             titulo: producto.titulo || '',
             descripcion: producto.descripcion || '',
-            short_description: producto.short_description || '',
             imagen_principal_url: producto.imagen_principal_url || '',
             imagen2_url: producto.imagen2_url || '',
             imagen3_url: producto.imagen3_url || '',
@@ -471,16 +459,12 @@ const ProductoStockAdmin = () => {
             is_novedoso: producto.is_novedoso ?? false,
             is_ready_to_ship: producto.is_ready_to_ship ?? false,
             stock_quantity: producto.stock_quantity ?? 0,
-            estado_publicacion: producto.estado_publicacion || 'publicado',
+            estado_publicacion: producto.estado_publicacion
+                || (producto.activo === false
+                    ? 'borrador'
+                    : (Number(producto.stock_quantity) > 0 ? 'publicado' : 'agotado')),
             weight_grams: producto.weight_grams !== null && producto.weight_grams !== undefined ? producto.weight_grams : '',
             dimensions: producto.dimensions || '',
-            process_technique: producto.process_technique || '',
-            shipping_info: producto.shipping_info || 'Envíos a todo el Perú por Shalom y Olva Courier.',
-            payment_info: producto.payment_info || 'Aceptamos Yape, Plin y Transferencias BCP / Interbank.',
-            custom_order_terms: producto.custom_order_terms || 'Piezas bajo encargo: Elaboración con el 80% de adelanto (Tiempo de taller: 4-6 días hábiles).',
-            meta_descripcion: producto.meta_descripcion || '',
-            palabras_clave: producto.palabras_clave || '',
-            moneda: producto.moneda || 'USD',
             workshop_desc: producto.workshop_desc || '',
             workshop_image: producto.workshop_image || ''
         });
@@ -509,9 +493,11 @@ const ProductoStockAdmin = () => {
         const matchesCategory = filterCategory ? producto.categoria_id === parseInt(filterCategory) : true;
         const matchesMaterial = filterMaterial ?
             producto.producto_material?.some(pm => pm.material_id === parseInt(filterMaterial)) : true;
+        const esPendiente = producto.activo === false || !producto.imagen_principal_url;
         const matchesStatus = filterStatus === 'all' ? true :
-            filterStatus === 'active' ? producto.activo :
-                !producto.activo;
+            filterStatus === 'pending' ? esPendiente :
+                filterStatus === 'active' ? producto.activo :
+                    !producto.activo;
 
         return matchesSearch && matchesCategory && matchesMaterial && matchesStatus;
     });
@@ -695,46 +681,9 @@ const ProductoStockAdmin = () => {
                             </div>
                         </div>
 
-                        {/* Fila: Resumen Breve y Slug */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                            <div>
-                                <div className="flex justify-between items-center mb-1">
-                                    <label className="text-xs font-medium text-stone-600">
-                                        Resumen breve (Ficha / SEO)
-                                    </label>
-                                    <span className="text-[10px] text-stone-400">
-                                        {(formData.short_description || '').length}/160
-                                    </span>
-                                </div>
-                                <input
-                                    type="text"
-                                    name="short_description"
-                                    maxLength={160}
-                                    value={formData.short_description || ''}
-                                    onChange={handleInputChange}
-                                    placeholder="Ej: Amuleto artesanal elaborado en plata 950 con acabados finos a mano."
-                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-medium text-stone-600 mb-1">
-                                    Slug (URL amigable)
-                                </label>
-                                <input
-                                    type="text"
-                                    name="slug"
-                                    value={formData.slug}
-                                    onChange={handleInputChange}
-                                    placeholder="Generación automática si se deja vacío"
-                                    className="w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors"
-                                />
-                            </div>
-                        </div>
-
                         <div>
                             <label className="block text-xs font-medium text-stone-600 mb-1">
-                                Descripción completa de la pieza
+                                Descripción breve de la pieza
                             </label>
                             <textarea
                                 name="descripcion"
@@ -878,7 +827,7 @@ const ProductoStockAdmin = () => {
                             </h3>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
                                 <label className="block text-xs font-medium text-stone-500 mb-1">
                                     Material detallado
@@ -924,19 +873,6 @@ const ProductoStockAdmin = () => {
                                 />
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-medium text-stone-500 mb-1">
-                                    Técnica artesanal
-                                </label>
-                                <input
-                                    type="text"
-                                    name="process_technique"
-                                    value={formData.process_technique || ''}
-                                    onChange={handleInputChange}
-                                    placeholder="Ej: Forjado a mano y calado"
-                                    className="w-full text-xs bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                                />
-                            </div>
                         </div>
                     </div>
 
@@ -994,14 +930,14 @@ const ProductoStockAdmin = () => {
                         </div>
                     </div>
 
-                    {/* BLOQUE 5: TALLER Y TÉRMINOS (SECCIÓN COLAPSABLE ELEGANTE) */}
+                    {/* BLOQUE 5: FOTO Y PROCESO DE TALLER (OPCIONAL) */}
                     <div className="border-t border-stone-200 pt-3">
                         <button
                             type="button"
                             onClick={() => setShowAdvanced(prev => !prev)}
                             className="flex items-center justify-between w-full py-2 text-xs font-medium text-stone-600 hover:text-stone-900 transition-colors"
                         >
-                            <span>Proceso de Taller y Políticas de Envío (Opcional)</span>
+                            <span>Foto y proceso de taller (Opcional)</span>
                             {showAdvanced ? <FaChevronUp className="text-[10px]" /> : <FaChevronDown className="text-[10px]" />}
                         </button>
 
@@ -1053,47 +989,6 @@ const ProductoStockAdmin = () => {
                                                 </div>
                                             )}
                                         </div>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-medium text-stone-600 mb-1">
-                                            Información de Envío
-                                        </label>
-                                        <input
-                                            type="text"
-                                            name="shipping_info"
-                                            value={formData.shipping_info || ''}
-                                            onChange={handleInputChange}
-                                            className="w-full text-xs bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-medium text-stone-600 mb-1">
-                                            Información de Pago
-                                        </label>
-                                        <input
-                                            type="text"
-                                            name="payment_info"
-                                            value={formData.payment_info || ''}
-                                            onChange={handleInputChange}
-                                            className="w-full text-xs bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-medium text-stone-600 mb-1">
-                                            Términos de Encargo
-                                        </label>
-                                        <input
-                                            type="text"
-                                            name="custom_order_terms"
-                                            value={formData.custom_order_terms || ''}
-                                            onChange={handleInputChange}
-                                            className="w-full text-xs bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                                        />
                                     </div>
                                 </div>
                             </div>
@@ -1189,6 +1084,7 @@ const ProductoStockAdmin = () => {
                             className="bg-stone-800 border border-stone-700 text-stone-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
                         >
                             <option value="all">Todos los Estados</option>
+                            <option value="pending">Por completar</option>
                             <option value="active">Activos</option>
                             <option value="inactive">Inactivos</option>
                         </select>
@@ -1273,8 +1169,13 @@ const ProductoStockAdmin = () => {
                                                     <FaStar className="text-amber-400 text-[10px] flex-shrink-0" title="Novedad" />
                                                 )}
                                             </div>
-                                            <p className="text-[10px] font-mono text-stone-400 mt-0.5">
-                                                {producto.codigo_produccion || 'Sin código ERP'}
+                                            <p className="flex items-center gap-1.5 text-[10px] font-mono text-stone-400 mt-0.5">
+                                                <span>{producto.codigo_produccion || 'Sin código ERP'}</span>
+                                                {(producto.activo === false || !producto.imagen_principal_url) && (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-sans font-bold whitespace-nowrap">
+                                                        Por completar
+                                                    </span>
+                                                )}
                                             </p>
                                         </td>
 

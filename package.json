@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/copy-manual.mjs && vite build && node scripts/copy-template.mjs",
+    "build": "node scripts/copy-manual.mjs && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "clean": "rimraf node_modules package-lock.json"

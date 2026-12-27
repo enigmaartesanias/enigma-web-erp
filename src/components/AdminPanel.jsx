@@ -3,14 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen, FileText, Boxes } from 'lucide-react';
+import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen, FileText } from 'lucide-react';
 
 import logoBlanco from '../assets/logo-blanco.png';
 
 const AdminPanel = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
-  const [pendientes, setPendientes] = useState({ portafolio: 0, stock: 0 });
+  const [pendientes, setPendientes] = useState(0);
 
   useEffect(() => {
     let activo = true;
@@ -21,12 +21,12 @@ const AdminPanel = () => {
           .select('is_ready_to_ship, activo, imagen_principal_url');
         if (!activo) return;
         const rows = data || [];
-        setPendientes({
-          portafolio: rows.filter((p) => p.is_ready_to_ship !== true
-            && p.activo === false && !p.imagen_principal_url).length,
-          stock: rows.filter((p) => p.is_ready_to_ship === true
-            && (p.activo === false || !p.imagen_principal_url)).length,
-        });
+        setPendientes(
+          rows.filter((p) => p.is_ready_to_ship === true
+            && (p.activo === false || !p.imagen_principal_url)).length +
+          rows.filter((p) => p.is_ready_to_ship !== true
+            && p.activo === false && !p.imagen_principal_url).length
+        );
       } catch {
         // El aviso es opcional; no bloquea el panel.
       }
@@ -64,19 +64,11 @@ const AdminPanel = () => {
     },
     {
       to: '/admin/productos',
-      title: 'Portafolio Web',
-      desc: 'Modelos de referencia y pedidos a medida.',
+      title: 'Productos Web',
+      desc: 'Stock y portafolio en una sola ficha.',
       icon: ShoppingBag,
       accent: '#34D399',
-      badge: pendientes.portafolio ? `${pendientes.portafolio} por completar` : null
-    },
-    {
-      to: '/admin/stock',
-      title: 'Productos en Stock',
-      desc: 'Piezas físicas, cantidad y disponibilidad.',
-      icon: Boxes,
-      accent: '#38BDF8',
-      badge: pendientes.stock ? `${pendientes.stock} por completar` : null
+      badge: pendientes ? `${pendientes} por completar` : null
     },
     {
       to: '/admin/andru-donalds',

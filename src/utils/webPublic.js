@@ -17,9 +17,12 @@ export const estadoPublicacion = (producto) => {
 export const esVisibleEnWeb = (producto) =>
   producto?.activo !== false && estadoPublicacion(producto) !== 'borrador';
 
-// Visible en catálogo / portafolio: modelos de referencia, sin stock.
+// Visible en catálogo / portafolio:
+// - piezas solo portafolio (is_ready_to_ship = false)
+// - piezas de stock marcadas con "Mostrar en Portafolio" (en_portafolio = true)
 export const esPortafolio = (producto) =>
-  producto?.activo !== false && producto?.is_ready_to_ship !== true;
+  producto?.activo !== false &&
+  (producto?.is_ready_to_ship !== true || producto?.en_portafolio === true);
 
 // Pieza física disponible o agotada: pertenece a la sección de stock.
 export const esStock = (producto) =>

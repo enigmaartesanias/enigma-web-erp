@@ -192,6 +192,27 @@ const Header = () => {
                         padding: '3px 0 5px 10px',
                         marginBottom: 4,
                     }}>
+                        <li>
+                            <button
+                                onClick={() => goTo(`/catalogo/${metal}/all`)}
+                                style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    width: '100%', padding: '6px 8px 6px 0',
+                                    background: 'none', border: 'none', cursor: 'pointer',
+                                    fontSize: 14, textAlign: 'left', fontFamily: MENU_FONT,
+                                    color: C.dorado, fontWeight: 600,
+                                }}
+                            >
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <span style={{
+                                        width: 4, height: 4, borderRadius: '50%', flexShrink: 0,
+                                        backgroundColor: C.dorado,
+                                        display: 'inline-block',
+                                    }} />
+                                    Toda la colección
+                                </span>
+                            </button>
+                        </li>
                         {jewelryByMaterial[metal].map(j => (
                             <li key={j.name}>
                                 <button
@@ -324,20 +345,24 @@ const Header = () => {
                             onMouseEnter={() => setActiveDropdown(material)}
                             onMouseLeave={() => setActiveDropdown(null)}
                         >
-                            <button style={{ padding: '8px 12px', fontSize: 14, fontWeight: 500, color: '#ffffff', background: 'none', border: 'none', cursor: 'pointer' }}>
+                            <Link
+                                to={`/catalogo/${material}/all`}
+                                onClick={() => setActiveDropdown(null)}
+                                style={{ padding: '8px 12px', fontSize: 14, fontWeight: 500, color: '#ffffff', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'none', display: 'block' }}
+                            >
                                 {material}
-                            </button>
+                            </Link>
                             {activeDropdown === material && (
                                 <ul style={{
                                     position: 'absolute', top: '100%', left: 0,
                                     backgroundColor: '#fff', border: '1px solid #e5e7eb',
                                     boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
-                                    minWidth: 180, listStyle: 'none', margin: 0, padding: '6px 0',
+                                    minWidth: 200, listStyle: 'none', margin: 0, padding: '6px 0',
                                     zIndex: 200,
                                 }}>
-                                    {jewelryByMaterial[material].map(j => (
+                                    {[{ name: 'Toda la colección', path: `/catalogo/${material}/all` }, ...jewelryByMaterial[material]].map(j => (
                                         <li key={j.name}>
-                                            <Link to={j.path} onClick={() => setActiveDropdown(null)} style={{ display: 'block', padding: '8px 16px', fontSize: 14, textDecoration: 'none', fontWeight: j.name === 'Toda la Colección' ? 600 : 400, color: j.name === 'Toda la Colección' ? C.dorado : '#374151' }}>
+                                            <Link to={j.path} onClick={() => setActiveDropdown(null)} style={{ display: 'block', padding: '8px 16px', fontSize: 14, textDecoration: 'none', fontWeight: j.name === 'Toda la colección' ? 600 : 400, color: j.name === 'Toda la colección' ? C.dorado : '#374151' }}>
                                                 {j.name}
                                             </Link>
                                         </li>

@@ -99,6 +99,31 @@ async function getMaterialIdByName(nombre) {
   return found?.id ?? null;
 }
 
+async function asegurarRelacionMaterial(productoId, materialId) {
+  if (!productoId || !materialId) return;
+  const { data: actuales, error: getError } = await supabase
+    .from('producto_material')
+    .select('material_id')
+    .eq('producto_id', productoId);
+  if (getError) throw getError;
+
+  const relaciones = actuales || [];
+  if (relaciones.length === 1 && Number(relaciones[0].material_id) === Number(materialId)) return;
+
+  if (relaciones.length > 0) {
+    const { error: deleteError } = await supabase
+      .from('producto_material')
+      .delete()
+      .eq('producto_id', productoId);
+    if (deleteError) throw deleteError;
+  }
+
+  const { error: insertError } = await supabase
+    .from('producto_material')
+    .insert([{ producto_id: productoId, material_id: materialId }]);
+  if (insertError && insertError.code !== '23505') throw insertError;
+}
+
 // ── Vínculos (Neon) ────────────────────────────────────────
 export async function getVinculosWeb() {
   try {
@@ -203,6 +228,7 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
 
   const qty = Number(producto.stock_actual) || 0;
   const categoriaId = await getCategoriaId(producto.categoria);
+  const materialId = await getMaterialIdByName(producto.material);
   const link = await getVinculoPorCodigo(codigo);
 
   // El ERP manda nombre, material y cantidad. Nunca precio ni foto:
@@ -233,6 +259,8 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
         .select()
         .single();
       if (error) throw error;
+
+      await asegurarRelacionMaterial(link.web_id, materialId);
 
       await sql`
         UPDATE web_producto_vinculo
@@ -279,6 +307,8 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
     .single();
   if (error) throw error;
 
+  await asegurarRelacionMaterial(data.id, materialId);
+
   await sql`
     INSERT INTO web_producto_vinculo (
       web_id, codigo_usuario, origen, estado_publicacion,
@@ -303,8 +333,32 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
   };
 }
 
-// ── Ficha de portafolio (copia independiente de una pieza de stock) ──
+// ── Ficha de portafolio (copia de una pieza de stock) ──
 // No lleva código ERP ni cantidad: es solo un modelo de referencia.
+export function encontrarFichaPortafolio(stockRow, fichas = []) {
+  if (!stockRow) return null;
+  const slugEsperado = stockRow.slug ? `${stockRow.slug}-portafolio` : '';
+  const porSlug = slugEsperado
+    ? fichas.find((f) => f.slug === slugEsperado)
+    : null;
+  if (porSlug) return porSlug;
+
+  const titulo = normaliza(stockRow.titulo);
+  const material = normaliza(stockRow.material);
+  return fichas.find(
+    (f) => normaliza(f.titulo) === titulo && normaliza(f.material) === material
+  ) || null;
+}
+
+export async function getFichasPortafolio() {
+  const { data, error } = await supabase
+    .from('productos')
+    .select('id, titulo, slug, material, activo, imagen_principal_url')
+    .eq('is_ready_to_ship', false);
+  if (error) throw error;
+  return data || [];
+}
+
 async function insertarFichaPortafolio(datos) {
   const titulo = String(datos.titulo || '').trim();
   if (!titulo) throw new Error('La pieza no tiene título.');
@@ -318,19 +372,16 @@ async function insertarFichaPortafolio(datos) {
   const material = datos.material || null;
   const materialId = datos.material_id ?? await getMaterialIdByName(material);
 
-  // Evita duplicar si esa pieza ya tiene su ficha de portafolio.
   const { data: existentes, error: dupError } = await supabase
     .from('productos')
-    .select('id, titulo, material')
-    .eq('is_ready_to_ship', false)
-    .ilike('titulo', titulo);
+    .select('*')
+    .eq('is_ready_to_ship', false);
   if (dupError) throw dupError;
 
-  const existente = (existentes || []).find(
-    (row) => normaliza(row.titulo) === normaliza(titulo)
-      && normaliza(row.material) === normaliza(material)
+  const existente = encontrarFichaPortafolio(
+    { slug: datos.slug, titulo, material },
+    existentes || []
   );
-  if (existente) return { ...existente, yaExistia: true };
 
   const precio = datos.precio === null || datos.precio === undefined
     ? null
@@ -339,7 +390,7 @@ async function insertarFichaPortafolio(datos) {
     ? `${datos.slug}-portafolio`
     : `${slugify(titulo)}-${Date.now()}`;
 
-  const insert = {
+  const campos = {
     titulo,
     descripcion: datos.descripcion || '',
     imagen_principal_url: datos.imagen_principal_url || '',
@@ -355,12 +406,25 @@ async function insertarFichaPortafolio(datos) {
     is_ready_to_ship: false,
     stock_quantity: 0,
     activo: datos.activo !== false,
-    slug,
     weight_grams: datos.weight_grams ?? null,
     dimensions: datos.dimensions ?? null,
     workshop_desc: datos.workshop_desc ?? null,
     workshop_image: datos.workshop_image ?? null,
   };
+
+  if (existente) {
+    const { data, error } = await supabase
+      .from('productos')
+      .update(campos)
+      .eq('id', existente.id)
+      .select()
+      .single();
+    if (error) throw error;
+    await asegurarRelacionMaterial(existente.id, materialId);
+    return { ...data, yaExistia: true, actualizada: true };
+  }
+
+  const insert = { ...campos, slug };
   if (datos.created_at) insert.created_at = datos.created_at;
 
   let { data, error } = await supabase.from('productos').insert([insert]).select().single();
@@ -371,17 +435,30 @@ async function insertarFichaPortafolio(datos) {
   }
   if (error) throw error;
 
-  // Copia la relación de material para que la ficha aparezca en los filtros.
-  if (materialId && data?.id) {
-    const { error: relError } = await supabase
-      .from('producto_material')
-      .insert([{ producto_id: data.id, material_id: materialId }]);
-    if (relError && relError.code !== '23505') {
-      console.warn('No se pudo guardar el material de la ficha de portafolio:', relError.message);
-    }
-  }
+  await asegurarRelacionMaterial(data?.id, materialId);
 
   return { ...data, yaExistia: false };
+}
+
+export async function ocultarFichaPortafolioDesdeWeb(row) {
+  const { data: fichas, error: getError } = await supabase
+    .from('productos')
+    .select('*')
+    .eq('is_ready_to_ship', false);
+  if (getError) throw getError;
+
+  const existente = encontrarFichaPortafolio(row, fichas || []);
+  if (!existente) return null;
+  if (existente.activo === false) return { ...existente, yaOculta: true };
+
+  const { data, error } = await supabase
+    .from('productos')
+    .update({ activo: false })
+    .eq('id', existente.id)
+    .select()
+    .single();
+  if (error) throw error;
+  return { ...data, yaOculta: false };
 }
 
 // Desde una fila de stock ya existente en Supabase.

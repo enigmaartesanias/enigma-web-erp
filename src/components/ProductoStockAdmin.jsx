@@ -6,16 +6,15 @@ import ImageUploader from './ImageUploader';
 import ImageModal from './ImageModal';
 import { generateSlug } from '../utils';
 import { getSupabaseThumbUrl } from '../utils/imageUrl';
-import { prefetchShareFile, shareProduct } from '../utils/shareProduct';
 import {
     getWebProductos,
+    getFichasPortafolio,
+    encontrarFichaPortafolio,
+    crearFichaPortafolioDesdeWeb,
+    ocultarFichaPortafolioDesdeWeb,
     actualizarEstadoVinculo,
-    importarWebLote,
-    sincronizarStockSeguro,
-    crearFichaPortafolioDesdeWeb
+    importarWebLote
 } from '../utils/webSyncClient';
-import { productosExternosDB } from '../utils/productosExternosNeonClient';
-import AjusteStockModal from '../modules/inventario/components/AjusteStockModal';
 import {
     FaEdit,
     FaPlus,
@@ -27,11 +26,7 @@ import {
     FaClipboardList,
     FaChevronDown,
     FaChevronUp,
-    FaShareAlt,
     FaLink,
-    FaSyncAlt,
-    FaCopy,
-    FaSlidersH,
     FaSpinner
 } from 'react-icons/fa';
 
@@ -70,8 +65,8 @@ const ProductoStockAdmin = () => {
     const [materiales, setMateriales] = useState([]);
     const [successMessage, setSuccessMessage] = useState('');
     const [showAdvanced, setShowAdvanced] = useState(false);
-    const [productoAjuste, setProductoAjuste] = useState(null);
     const [accionWeb, setAccionWeb] = useState('');
+    const [portfolioFichas, setPortfolioFichas] = useState([]);
 
     // Estados para filtros y búsqueda
     const [searchTerm, setSearchTerm] = useState('');
@@ -88,19 +83,11 @@ const ProductoStockAdmin = () => {
     // Estado del formulario
     const [formData, setFormData] = useState(DEFAULT_FORM_DATA);
 
-    // Visor de imagen y compartir con el cliente
+    // Visor de imagen
     const [modalImageUrl, setModalImageUrl] = useState('');
-    const [sharingId, setSharingId] = useState(null);
-    const [shareFeedback, setShareFeedback] = useState(null);
 
     // Piezas enviadas desde el ERP: código, nombre, material y cantidad son de solo lectura.
     const esVinculado = Boolean(editingProducto?.codigo_produccion);
-
-    useEffect(() => {
-        if (!shareFeedback) return undefined;
-        const timer = setTimeout(() => setShareFeedback(null), 2600);
-        return () => clearTimeout(timer);
-    }, [shareFeedback]);
 
     if (!user) {
         return (
@@ -123,8 +110,12 @@ const ProductoStockAdmin = () => {
             // getWebProductos mezcla las filas de Supabase con el vínculo
             // (código de inventario y estado de publicación) guardado en Neon.
             // Solo piezas de stock: las de portafolio viven en su propio módulo.
-            const data = await getWebProductos();
+            const [data, fichas] = await Promise.all([
+                getWebProductos(),
+                getFichasPortafolio(),
+            ]);
             setProductos((data || []).filter((p) => p.is_ready_to_ship === true));
+            setPortfolioFichas(fichas || []);
             setError(null);
         } catch (err) {
             setError('Error al cargar los productos.');
@@ -160,22 +151,6 @@ const ProductoStockAdmin = () => {
     };
 
     const closeImage = () => setModalImageUrl('');
-
-    const handleShareProducto = async (producto) => {
-        if (sharingId) return;
-        setSharingId(producto.id);
-
-        try {
-            const result = await shareProduct(producto);
-            if (result.status === 'copied') {
-                setShareFeedback({ type: 'ok', text: 'Enlace copiado. Adjunta la imagen manualmente.' });
-            } else if (result.status === 'error') {
-                setShareFeedback({ type: 'error', text: 'No se pudo compartir. Inténtalo de nuevo.' });
-            }
-        } finally {
-            setSharingId(null);
-        }
-    };
 
     const handleToggleActivo = async (producto) => {
         try {
@@ -268,38 +243,32 @@ const ProductoStockAdmin = () => {
         `"${producto.titulo}" vinculada al inventario.`
     );
 
-    const resincronizar = (producto) => ejecutarAccionWeb(
-        `sync-${producto.id}`,
-        () => sincronizarStockSeguro(producto.codigo_produccion),
-        `Cantidad de ${producto.codigo_produccion} resincronizada.`
-    );
+    const getFichaPortafolio = (producto) =>
+        encontrarFichaPortafolio(producto, portfolioFichas);
 
-    const crearFichaPortafolio = async (producto) => {
+    const togglePortafolio = async (producto) => {
+        const ficha = getFichaPortafolio(producto);
+        const estaVisible = Boolean(ficha && ficha.activo !== false);
         setAccionWeb(`portfolio-${producto.id}`);
         setError(null);
         try {
-            const ficha = await crearFichaPortafolioDesdeWeb(producto);
-            setSuccessMessage(
-                ficha?.yaExistia
-                    ? 'Esa pieza ya tiene su ficha de portafolio.'
-                    : 'Ficha de portafolio creada. Completa su imagen en Portafolio Web.'
-            );
+            if (estaVisible) {
+                await ocultarFichaPortafolioDesdeWeb(producto);
+                setSuccessMessage('Ficha oculta del portafolio. Puedes volver a mostrarla cuando quieras.');
+            } else {
+                const resultado = await crearFichaPortafolioDesdeWeb(producto);
+                setSuccessMessage(
+                    resultado?.yaExistia
+                        ? 'Ficha de portafolio actualizada con la foto y datos actuales.'
+                        : 'Ficha creada y visible en el portafolio.'
+                );
+            }
             setTimeout(() => setSuccessMessage(''), 5000);
+            await fetchProductos();
         } catch (err) {
-            setError('No se pudo crear la ficha de portafolio: ' + (err.message || 'error'));
+            setError('No se pudo actualizar el portafolio: ' + (err.message || 'error'));
         } finally {
             setAccionWeb('');
-        }
-    };
-
-    const abrirAjuste = async (producto) => {
-        setError(null);
-        try {
-            const erp = await productosExternosDB.getByCodigo(producto.codigo_produccion);
-            if (!erp) throw new Error('No se encontró la pieza en el inventario.');
-            setProductoAjuste(erp);
-        } catch (err) {
-            setError('No se pudo abrir el ajuste: ' + (err.message || 'error'));
         }
     };
 
@@ -395,8 +364,13 @@ const ProductoStockAdmin = () => {
                 await actualizarEstadoVinculo(editingProducto.id, estadoSeleccionado);
             }
 
-            // Manejo de la relación relacional con materiales
-            if (!esVinculado && material_id) {
+            // La relación de material se guarda también en piezas vinculadas:
+            // el catálogo filtra por producto_material además del texto material.
+            const materialIdRelacion = material_id
+                || materiales.find(m => m.nombre?.trim().toUpperCase() === String(formData.material || '').trim().toUpperCase())?.id
+                || null;
+
+            if (materialIdRelacion) {
                 await supabase
                     .from('producto_material')
                     .delete()
@@ -406,7 +380,7 @@ const ProductoStockAdmin = () => {
                     .from('producto_material')
                     .insert([{
                         producto_id: editingProducto.id,
-                        material_id: parseInt(material_id)
+                        material_id: parseInt(materialIdRelacion)
                     }]);
 
                 if (relError) throw relError;
@@ -438,6 +412,11 @@ const ProductoStockAdmin = () => {
         let materialId = '';
         if (producto.producto_material && producto.producto_material.length > 0) {
             materialId = producto.producto_material[0].material_id;
+        } else if (producto.material) {
+            const mat = materiales.find(
+                m => m.nombre?.trim().toUpperCase() === String(producto.material).trim().toUpperCase()
+            );
+            materialId = mat?.id ?? '';
         }
 
         setFormData({
@@ -556,6 +535,91 @@ const ProductoStockAdmin = () => {
             </div>
         );
     }
+
+    const formatPrecio = (producto) => {
+        if (producto.precio_local !== null && producto.precio_local !== undefined) {
+            return `S/ ${parseFloat(producto.precio_local).toFixed(2)}`;
+        }
+        if (producto.precio !== null && producto.precio !== undefined) {
+            return `S/ ${parseFloat(producto.precio).toFixed(2)}`;
+        }
+        return 'A pedido';
+    };
+
+    const renderEstadoPortafolio = (producto) => {
+        const ficha = getFichaPortafolio(producto);
+        return {
+            ficha,
+            existe: Boolean(ficha),
+            visible: Boolean(ficha && ficha.activo !== false),
+        };
+    };
+
+    const renderAcciones = (producto, mobile = false) => {
+        const { existe, visible } = renderEstadoPortafolio(producto);
+        const busyPortfolio = accionWeb === `portfolio-${producto.id}`;
+        const busyLink = accionWeb === `link-${producto.id}`;
+
+        return (
+            <div className={mobile ? 'flex flex-col gap-2' : 'flex flex-wrap items-center justify-center gap-2'}>
+                <button
+                    type="button"
+                    onClick={() => handleEdit(producto)}
+                    className={`${mobile ? 'w-full' : ''} inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800 transition-colors`}
+                    title="Editar foto, precio y estado"
+                >
+                    <FaEdit className="text-sm" />
+                    <span>Editar</span>
+                </button>
+
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={visible}
+                    onClick={() => togglePortafolio(producto)}
+                    disabled={busyPortfolio}
+                    className={`${mobile ? 'w-full' : ''} inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-60 ${
+                        visible
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                            : existe
+                                ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                                : 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50'
+                    }`}
+                    title={visible
+                        ? 'Visible en portafolio. Pulsa para ocultarla (no se elimina).'
+                        : existe
+                            ? 'Oculta en portafolio. Pulsa para actualizarla y mostrarla.'
+                            : 'Pulsa para crear la ficha en portafolio con la foto y datos actuales.'}
+                >
+                    <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${visible ? 'bg-emerald-600' : 'bg-stone-300'}`}>
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${visible ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+                    </span>
+                    <span>
+                        {busyPortfolio
+                            ? 'Actualizando...'
+                            : visible
+                                ? 'Portafolio: Sí'
+                                : existe
+                                    ? 'Portafolio: Oculto'
+                                    : 'Portafolio: No'}
+                    </span>
+                </button>
+
+                {!producto.codigo_produccion && (
+                    <button
+                        type="button"
+                        onClick={() => vincularAInventario(producto)}
+                        disabled={busyLink}
+                        className="inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-xs font-semibold hover:bg-sky-100 transition-colors disabled:opacity-50"
+                        title="Vincular esta pieza al inventario"
+                    >
+                        {busyLink ? <FaSpinner className="animate-spin text-sm" /> : <FaLink className="text-sm" />}
+                        <span>Vincular</span>
+                    </button>
+                )}
+            </div>
+        );
+    };
 
     return (
         <div className="container mx-auto px-3 sm:px-6 max-w-6xl py-6">
@@ -1111,9 +1175,95 @@ const ProductoStockAdmin = () => {
                 </div>
             </div>
 
-            {/* TABLA DE PRODUCTOS CON INDICADORES DE STOCK INMEDIATO */}
+            {/* LISTADO DE PRODUCTOS CON INDICADORES DE STOCK INMEDIATO */}
             <div className="bg-white border border-stone-200 rounded-xl overflow-hidden shadow-xs">
-                <div className="overflow-x-auto">
+                {/* Vista móvil: tarjetas con botones grandes */}
+                <div className="md:hidden divide-y divide-stone-100">
+                    {currentProducts.length > 0 ? (
+                        currentProducts.map((producto) => {
+                            const { existe, visible } = renderEstadoPortafolio(producto);
+                            return (
+                                <div key={producto.id} className="p-3 space-y-3">
+                                    <div className="flex items-start gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => openImage(producto)}
+                                            disabled={!producto.imagen_principal_url}
+                                            className="h-16 w-16 flex-shrink-0 rounded-xl overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center"
+                                        >
+                                            {producto.imagen_principal_url ? (
+                                                <img
+                                                    src={getSupabaseThumbUrl(producto.imagen_principal_url, 160)}
+                                                    alt={producto.titulo}
+                                                    loading="lazy"
+                                                    className="h-full w-full object-cover"
+                                                />
+                                            ) : (
+                                                <span className="text-[10px] text-stone-400">Sin foto</span>
+                                            )}
+                                        </button>
+
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-start gap-1.5">
+                                                <p className="text-sm font-semibold text-stone-900 leading-snug break-words">
+                                                    {producto.titulo}
+                                                </p>
+                                                {producto.is_novedoso && (
+                                                    <FaStar className="text-amber-400 text-[10px] flex-shrink-0 mt-1" title="Novedad" />
+                                                )}
+                                            </div>
+                                            <p className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-stone-400 mt-1">
+                                                <span>{producto.codigo_produccion || 'Sin código ERP'}</span>
+                                                {(producto.activo === false || !producto.imagen_principal_url) && (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-sans font-bold whitespace-nowrap">
+                                                        Por completar
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <div className="flex flex-wrap items-center gap-2 mt-2">
+                                                <span className="text-xs font-semibold text-stone-800">{formatPrecio(producto)}</span>
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                                                    producto.is_ready_to_ship
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-stone-100 text-stone-500 border-stone-200'
+                                                }`}>
+                                                    {producto.is_ready_to_ship ? `Inmediato (${producto.stock_quantity ?? 0})` : 'Bajo encargo'}
+                                                </span>
+                                            </div>
+                                            <p className="text-[11px] text-stone-500 mt-1.5">
+                                                {getMaterialNombre(producto)} · {producto.categorias?.nombre || 'Sin categoría'}
+                                            </p>
+                                            <div className="flex flex-wrap items-center gap-2 mt-2">
+                                                <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${producto.activo ? 'text-emerald-700' : 'text-stone-500'}`}>
+                                                    <span className={`inline-block h-2 w-2 rounded-full ${producto.activo ? 'bg-emerald-500' : 'bg-stone-300'}`} />
+                                                    {producto.activo ? 'Visible en web' : 'Oculto en web'}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleToggleActivo(producto)}
+                                                    className="min-h-[36px] px-3 rounded-lg border border-stone-200 text-[11px] font-medium text-stone-600 hover:bg-stone-50"
+                                                >
+                                                    {producto.activo ? 'Ocultar de la web' : 'Mostrar en la web'}
+                                                </button>
+                                            </div>
+                                            {existe && !visible && (
+                                                <p className="text-[10px] text-amber-700 mt-1">Ficha de portafolio oculta (no eliminada)</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {renderAcciones(producto, true)}
+                                </div>
+                            );
+                        })
+                    ) : (
+                        <p className="px-4 py-8 text-center text-xs text-stone-400">
+                            No hay piezas de stock que coincidan con la búsqueda.
+                        </p>
+                    )}
+                </div>
+
+                {/* Vista escritorio: tabla */}
+                <div className="hidden md:block overflow-x-auto">
                     <table className="min-w-full divide-y divide-stone-200">
                         <thead className="bg-stone-50">
                             <tr>
@@ -1124,7 +1274,7 @@ const ProductoStockAdmin = () => {
                                 <th className="px-3.5 py-2.5 text-left text-[11px] font-medium text-stone-500 uppercase tracking-wider">Precio</th>
                                 <th className="px-3.5 py-2.5 text-center text-[11px] font-medium text-stone-500 uppercase tracking-wider">Stock</th>
                                 <th className="px-3.5 py-2.5 text-center text-[11px] font-medium text-stone-500 uppercase tracking-wider w-20">Estado</th>
-                                <th className="px-3.5 py-2.5 text-center text-[11px] font-medium text-stone-500 uppercase tracking-wider w-20">Acción</th>
+                                <th className="px-3.5 py-2.5 text-center text-[11px] font-medium text-stone-500 uppercase tracking-wider w-64">Acción</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-stone-100">
@@ -1237,62 +1387,8 @@ const ProductoStockAdmin = () => {
                                         </td>
 
                                         {/* Acciones */}
-                                        <td className="px-3.5 py-2.5 whitespace-nowrap text-center text-xs">
-                                            <div className="flex items-center justify-center gap-1.5 flex-wrap max-w-[120px] mx-auto">
-                                                {!producto.codigo_produccion && (
-                                                    <button
-                                                        onClick={() => vincularAInventario(producto)}
-                                                        disabled={accionWeb === `link-${producto.id}`}
-                                                        className="p-1 text-sky-600 hover:text-sky-800 transition-colors disabled:opacity-40"
-                                                        title="Vincular a inventario"
-                                                    >
-                                                        {accionWeb === `link-${producto.id}` ? <FaSpinner className="animate-spin" /> : <FaLink />}
-                                                    </button>
-                                                )}
-                                                {producto.codigo_produccion && (
-                                                    <>
-                                                        <button
-                                                            onClick={() => resincronizar(producto)}
-                                                            disabled={accionWeb === `sync-${producto.id}`}
-                                                            className="p-1 text-rose-500 hover:text-rose-700 transition-colors disabled:opacity-40"
-                                                            title="Resincronizar cantidad ERP → web"
-                                                        >
-                                                            <FaSyncAlt className={accionWeb === `sync-${producto.id}` ? 'animate-spin' : ''} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => abrirAjuste(producto)}
-                                                            className="p-1 text-teal-600 hover:text-teal-800 transition-colors"
-                                                            title="Ajustar cantidad en el ERP"
-                                                        >
-                                                            <FaSlidersH />
-                                                        </button>
-                                                    </>
-                                                )}
-                                                <button
-                                                    onClick={() => crearFichaPortafolio(producto)}
-                                                    disabled={accionWeb === `portfolio-${producto.id}`}
-                                                    className="p-1 text-amber-600 hover:text-amber-800 transition-colors disabled:opacity-40"
-                                                    title="Crear ficha de portafolio"
-                                                >
-                                                    {accionWeb === `portfolio-${producto.id}` ? <FaSpinner className="animate-spin" /> : <FaCopy />}
-                                                </button>
-                                                <button
-                                                    onClick={() => handleEdit(producto)}
-                                                    className="p-1 text-stone-500 hover:text-stone-900 transition-colors"
-                                                    title="Editar foto, precio y estado"
-                                                >
-                                                    <FaEdit />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleShareProducto(producto)}
-                                                    onPointerDown={() => prefetchShareFile(producto)}
-                                                    disabled={sharingId === producto.id}
-                                                    className={`p-1 text-stone-500 hover:text-emerald-600 transition-colors ${sharingId === producto.id ? 'animate-pulse' : ''}`}
-                                                    title="Compartir con cliente"
-                                                >
-                                                    <FaShareAlt />
-                                                </button>
-                                            </div>
+                                        <td className="px-3.5 py-3 text-center text-xs align-middle">
+                                            {renderAcciones(producto)}
                                         </td>
                                     </tr>
                                 ))
@@ -1337,26 +1433,6 @@ const ProductoStockAdmin = () => {
                 imageUrl={modalImageUrl}
             />
 
-            {productoAjuste && (
-                <AjusteStockModal
-                    producto={productoAjuste}
-                    onClose={() => setProductoAjuste(null)}
-                    onDone={() => {
-                        setProductoAjuste(null);
-                        fetchProductos();
-                    }}
-                />
-            )}
-
-            {shareFeedback && (
-                <div className="fixed bottom-4 left-0 right-0 flex justify-center px-4 pointer-events-none" style={{ zIndex: 100001 }}>
-                    <div
-                        className={`rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg ${shareFeedback.type === 'error' ? 'bg-red-600' : 'bg-stone-900'}`}
-                    >
-                        {shareFeedback.text}
-                    </div>
-                </div>
-            )}
         </div>
     );
 };

@@ -212,7 +212,8 @@ const ProductoDetalle = () => {
                 });
 
                 const materiales = await Promise.all(materialsPromises);
-                const materialPrincipal = materiales[0] || 'No especificado';
+                const materialPrincipal = materiales[0]
+                    || (producto.material ? String(producto.material).trim() : '');
 
                 setProducto((prevProducto) => ({
                     ...prevProducto,
@@ -241,7 +242,7 @@ const ProductoDetalle = () => {
         fetchCategoria();
         fetchMateriales();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [producto?.id, producto?.categoria_id]);
+    }, [producto?.id, producto?.categoria_id, producto?.material]);
 
     // ── Open Graph ──
     useEffect(() => {

@@ -36,6 +36,49 @@ const ProductGridPage = () => {
                 return catStr;
             };
 
+            // Un producto pertenece a un material por su relación (producto_material)
+            // o por el campo de texto material. Se usa como respaldo para piezas
+            // antiguas o enviadas desde el ERP que aún no tienen relación.
+            const fetchProductosPorMaterial = async (materialNombre, materialId, categoriaId) => {
+                const queries = [];
+
+                if (materialId) {
+                    const { data: rels, error: relError } = await supabase
+                        .from('producto_material')
+                        .select('producto_id')
+                        .eq('material_id', materialId);
+                    if (relError) throw relError;
+                    const ids = [...new Set((rels || []).map(r => r.producto_id))];
+                    if (ids.length > 0) {
+                        let q = supabase
+                            .from('productos')
+                            .select('*')
+                            .in('id', ids)
+                            .eq('activo', true);
+                        if (categoriaId) q = q.eq('categoria_id', categoriaId);
+                        queries.push(q);
+                    }
+                }
+
+                let qTexto = supabase
+                    .from('productos')
+                    .select('*')
+                    .ilike('material', materialNombre)
+                    .eq('activo', true);
+                if (categoriaId) qTexto = qTexto.eq('categoria_id', categoriaId);
+                queries.push(qTexto);
+
+                const resultados = await Promise.all(queries);
+                const porId = new Map();
+                resultados.forEach(({ data, error: queryError }) => {
+                    if (queryError) throw queryError;
+                    (data || []).forEach(p => porId.set(p.id, p));
+                });
+                return [...porId.values()].sort(
+                    (a, b) => new Date(b.created_at) - new Date(a.created_at)
+                );
+            };
+
             try {
                 if (isViewingAll) {
                     // CASO 1: Cargar TODOS los productos activos (vista de catálogo total)
@@ -92,43 +135,12 @@ const ProductGridPage = () => {
                         .maybeSingle();
 
                     if (materialError) throw materialError;
-
                     if (!materialData) {
-                        console.warn(`El Material '${material}' no se encontró.`);
-                        setProducts([]);
-                        setLoading(false);
-                        return;
-                    }
-                    const materialId = materialData.id;
-
-                    // 2. Obtener IDs de productos que tienen el material
-                    const { data: productoMaterialData, error: productoMaterialError } = await supabase
-                        .from('producto_material')
-                        .select('producto_id')
-                        .eq('material_id', materialId);
-
-                    if (productoMaterialError) throw productoMaterialError;
-
-                    const validProductoMaterialData = productoMaterialData || [];
-
-                    if (validProductoMaterialData.length === 0) {
-                        setProducts([]);
-                        setLoading(false);
-                        return;
+                        console.warn(`El Material '${material}' no se encontró en materiales; se buscará por texto.`);
                     }
 
-                    const productIdsFromMaterial = validProductoMaterialData.map(pm => pm.producto_id);
-
-                    // 3. Obtener productos activos que coinciden con los IDs de material
-                    const { data, error: productsError } = await supabase
-                        .from('productos')
-                        .select('*')
-                        .in('id', productIdsFromMaterial)
-                        .eq('activo', true)
-                        .order('created_at', { ascending: false });
-
-                    if (productsError) throw productsError;
-                    productsData = data || [];
+                    // 2. Productos activos del material (relación o texto), de todas las categorías
+                    productsData = await fetchProductosPorMaterial(material, materialData?.id, null);
 
                 } else {
                     // CASO 2: Lógica de Filtrado por Material y Categoría
@@ -141,15 +153,9 @@ const ProductGridPage = () => {
                         .maybeSingle();
 
                     if (materialError) throw materialError;
-
                     if (!materialData) {
-                        // Si no encuentra el material, mostramos lista vacía
-                        console.warn(`El Material '${material}' no se encontró.`);
-                        setProducts([]);
-                        setLoading(false);
-                        return;
+                        console.warn(`El Material '${material}' no se encontró en materiales; se buscará por texto.`);
                     }
-                    const materialId = materialData.id;
 
                     // 2. Obtener ID de la categoría (búsqueda insensible a mayúsculas/minúsculas)
                     const categoriaBusqueda = normalizeCategory(categoria);
@@ -170,35 +176,8 @@ const ProductGridPage = () => {
                     }
                     const categoriaId = categoriaData.id;
 
-                    // 3. Obtener IDs de productos que tienen el material
-                    const { data: productoMaterialData, error: productoMaterialError } = await supabase
-                        .from('producto_material')
-                        .select('producto_id')
-                        .eq('material_id', materialId);
-
-                    if (productoMaterialError) throw productoMaterialError;
-
-                    const validProductoMaterialData = productoMaterialData || [];
-
-                    if (validProductoMaterialData.length === 0) {
-                        setProducts([]);
-                        setLoading(false);
-                        return;
-                    }
-
-                    const productIdsFromMaterial = validProductoMaterialData.map(pm => pm.producto_id);
-
-                    // 4. Obtener productos activos que coinciden con los IDs de material y la categoría
-                    const { data, error: productsError } = await supabase
-                        .from('productos')
-                        .select('*')
-                        .in('id', productIdsFromMaterial)
-                        .eq('categoria_id', categoriaId)
-                        .eq('activo', true)
-                        .order('created_at', { ascending: false });
-
-                    if (productsError) throw productsError;
-                    productsData = data || [];
+                    // 3. Productos activos del material y la categoría (relación o texto)
+                    productsData = await fetchProductosPorMaterial(material, materialData?.id, categoriaId);
                 }
 
                 setProducts(productsData.filter(esPortafolio));

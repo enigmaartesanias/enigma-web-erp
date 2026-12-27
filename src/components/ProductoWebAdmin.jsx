@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import ImageUploader from './ImageUploader';
 import { getSupabaseThumbUrl } from '../utils/imageUrl';
 import { formatearTitulo } from '../utils/formatTitulo';
+import { generateSlug } from '../utils';
 import {
     getWebProductos,
     actualizarEstadoVinculo,
@@ -16,7 +17,8 @@ import {
     FaChevronDown,
     FaChevronUp,
     FaEdit,
-    FaLock
+    FaLock,
+    FaPlus
 } from 'react-icons/fa';
 
 const inputClass = 'w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors';
@@ -43,10 +45,12 @@ const ProductoWebAdmin = () => {
     const [error, setError] = useState(null);
     const [ok, setOk] = useState('');
     const [selectedId, setSelectedId] = useState('');
+    const [esNuevo, setEsNuevo] = useState(false);
     const [form, setForm] = useState(null);
     const [step, setStep] = useState(1);
     const [showPendientes, setShowPendientes] = useState(false);
     const [search, setSearch] = useState('');
+    const [filterMaterial, setFilterMaterial] = useState('');
 
     const esPendiente = (p) => (
         p.is_ready_to_ship === true
@@ -86,17 +90,35 @@ const ProductoWebAdmin = () => {
     const soloPortafolio = useMemo(() => productos.filter(p => p.is_ready_to_ship !== true), [productos]);
     const visiblesLista = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (!q) return productos;
-        return productos.filter(p =>
-            (p.titulo || '').toLowerCase().includes(q) ||
-            (p.slug || '').toLowerCase().includes(q) ||
-            (p.codigo_produccion || '').toLowerCase().includes(q)
-        );
-    }, [productos, search]);
+        const matNombre = (materiales.find(m => String(m.id) === String(filterMaterial))?.nombre || '')
+            .trim()
+            .toUpperCase();
+        return [...productos]
+            .filter(p => {
+                if (q) {
+                    const coincide = (p.titulo || '').toLowerCase().includes(q) ||
+                        (p.slug || '').toLowerCase().includes(q) ||
+                        (p.codigo_produccion || '').toLowerCase().includes(q);
+                    if (!coincide) return false;
+                }
+                if (filterMaterial) {
+                    const porRelacion = p.producto_material?.some(
+                        pm => String(pm.material_id) === String(filterMaterial)
+                    );
+                    const porTexto = matNombre && String(p.material || '').trim().toUpperCase() === matNombre;
+                    if (!porRelacion && !porTexto) return false;
+                }
+                return true;
+            })
+            .sort((a, b) => {
+                const porFecha = new Date(b.created_at || 0) - new Date(a.created_at || 0);
+                return porFecha !== 0 ? porFecha : (b.id || 0) - (a.id || 0);
+            });
+    }, [productos, search, filterMaterial, materiales]);
 
-    const selected = productos.find(p => p.id === selectedId) || null;
-    const esStock = selected?.is_ready_to_ship === true;
-    const esVinculado = Boolean(selected?.codigo_produccion);
+    const selected = esNuevo ? null : (productos.find(p => p.id === selectedId) || null);
+    const esStock = !esNuevo && selected?.is_ready_to_ship === true;
+    const esVinculado = !esNuevo && Boolean(selected?.codigo_produccion);
 
     const materialSeleccionado = form
         ? materiales.find(m => String(m.id) === String(form.material_id))
@@ -125,9 +147,34 @@ const ProductoWebAdmin = () => {
 
     const cancelarEdicion = () => {
         setSelectedId('');
+        setEsNuevo(false);
         setForm(null);
         setStep(1);
         setError(null);
+    };
+
+    const abrirNueva = () => {
+        setSelectedId('');
+        setEsNuevo(true);
+        setForm({
+            categoria_id: '',
+            material_id: '',
+            titulo: '',
+            descripcion: '',
+            imagen_principal_url: '',
+            imagen2_url: '',
+            imagen3_url: '',
+            precio: '',
+            price_offer: '',
+            is_novedoso: false,
+            visible_web: true,
+            en_portafolio: false,
+            stock_quantity: 0
+        });
+        setStep(1);
+        setError(null);
+        setOk('');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const seleccionar = (id) => {
@@ -142,6 +189,7 @@ const ProductoWebAdmin = () => {
         )?.id;
         const visibleWeb = p.activo !== false && (p.estado_publicacion ? p.estado_publicacion !== 'borrador' : true);
 
+        setEsNuevo(false);
         setSelectedId(p.id);
         setForm({
             categoria_id: p.categoria_id || '',
@@ -180,7 +228,7 @@ const ProductoWebAdmin = () => {
 
     const guardar = async (e) => {
         e.preventDefault();
-        if (!selected || !form) return;
+        if ((!selected && !esNuevo) || !form) return;
         setError(null);
 
         if (!paso1Ok) {
@@ -230,15 +278,33 @@ const ProductoWebAdmin = () => {
                 payload.stock_quantity = 0;
             }
 
-            const { error: updateError } = await supabase
-                .from('productos')
-                .update(payload)
-                .eq('id', selected.id);
-            if (updateError) throw updateError;
+            let piezaId;
+            if (esNuevo) {
+                const insert = {
+                    ...payload,
+                    slug: `${generateSlug(form.titulo)}-${Date.now()}`,
+                    orden: 0,
+                    en_portafolio: false
+                };
+                const { data, error: insertError } = await supabase
+                    .from('productos')
+                    .insert([insert])
+                    .select('id')
+                    .single();
+                if (insertError) throw insertError;
+                piezaId = data.id;
+            } else {
+                const { error: updateError } = await supabase
+                    .from('productos')
+                    .update(payload)
+                    .eq('id', selected.id);
+                if (updateError) throw updateError;
+                piezaId = selected.id;
+            }
 
-            await asegurarRelacionMaterial(selected.id, materialId);
+            await asegurarRelacionMaterial(piezaId, materialId);
 
-            if (esStock && esVinculado) {
+            if (!esNuevo && esStock && esVinculado) {
                 const qty = Number(form.stock_quantity) || 0;
                 const estado = form.visible_web
                     ? (qty > 0 ? 'publicado' : 'agotado')
@@ -246,10 +312,11 @@ const ProductoWebAdmin = () => {
                 await actualizarEstadoVinculo(selected.id, estado);
             }
 
-            setOk('Cambios guardados.');
+            setOk(esNuevo ? 'Pieza de portafolio creada.' : 'Cambios guardados.');
             setTimeout(() => setOk(''), 3500);
             await cargarTodo();
             setSelectedId('');
+            setEsNuevo(false);
             setForm(null);
             setStep(1);
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -340,6 +407,15 @@ const ProductoWebAdmin = () => {
                     </optgroup>
                 </select>
 
+                <button
+                    type="button"
+                    onClick={abrirNueva}
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg border border-stone-900 bg-white text-stone-900 text-xs sm:text-sm font-semibold hover:bg-stone-50 transition-colors"
+                >
+                    <FaPlus className="text-[10px]" />
+                    <span>Nueva pieza de portafolio</span>
+                </button>
+
                 {pendientes.length > 0 && (
                     <div>
                         <button
@@ -372,12 +448,12 @@ const ProductoWebAdmin = () => {
             </div>
 
             {/* FORMULARIO ÚNICO POR PASOS */}
-            {selected && form ? (
+            {(selected || esNuevo) && form ? (
                 <div className="bg-white border border-stone-200/90 rounded-2xl shadow-xs overflow-hidden mb-6">
                     <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between gap-3 bg-stone-50/40">
                         <div className="min-w-0">
                             <h2 className="text-sm font-semibold text-stone-800 truncate">
-                                {formatearTitulo(form.titulo) || 'Editar pieza'}
+                                {esNuevo ? 'Nueva pieza de portafolio' : (formatearTitulo(form.titulo) || 'Editar pieza')}
                             </h2>
                             <p className="text-[11px] text-stone-400 truncate">
                                 <span className={`inline-block px-1.5 py-0.5 rounded mr-1 font-semibold ${esStock ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
@@ -647,7 +723,7 @@ const ProductoWebAdmin = () => {
                                     disabled={saving || !paso1Ok || !paso2Ok || !paso3Ok}
                                     className="px-6 py-2.5 rounded-lg text-xs sm:text-sm font-medium bg-stone-900 text-white hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
-                                    {saving ? 'Guardando...' : 'Guardar cambios'}
+                                    {saving ? 'Guardando...' : esNuevo ? 'Crear pieza de portafolio' : 'Guardar cambios'}
                                 </button>
                             )}
                         </div>
@@ -658,6 +734,7 @@ const ProductoWebAdmin = () => {
                     <h2 className="text-sm font-medium text-stone-800">Elige una pieza arriba</h2>
                     <p className="text-xs text-stone-500 mt-1">
                         Ábrela para editar fotos, título, material, precio y publicación en un solo lugar.
+                        Para una pieza nueva que no es de stock, usa <strong>Nueva pieza de portafolio</strong>.
                     </p>
                     {pendientes.length > 0 && (
                         <button
@@ -673,14 +750,30 @@ const ProductoWebAdmin = () => {
 
             {/* LISTA SIMPLE */}
             <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
-                <div className="p-3 border-b border-stone-100">
-                    <input
-                        type="text"
-                        placeholder="Buscar pieza..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                    />
+                <div className="p-3 border-b border-stone-100 space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                            type="text"
+                            placeholder="Buscar por producto..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                        />
+                        <select
+                            value={filterMaterial}
+                            onChange={(e) => setFilterMaterial(e.target.value)}
+                            className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                        >
+                            <option value="">Todos los materiales</option>
+                            {materiales.map(mat => (
+                                <option key={mat.id} value={mat.id}>{mat.nombre}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-stone-400">
+                        <span>{visiblesLista.length} de {productos.length} piezas</span>
+                        <span>Últimas ingresadas primero</span>
+                    </div>
                 </div>
                 <div className="divide-y divide-stone-100">
                     {visiblesLista.length === 0 ? (

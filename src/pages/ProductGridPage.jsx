@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import ProductImage from '../components/ProductImage';
 import { esPortafolio } from '../utils/webPublic';
+import { formatearTitulo } from '../utils/formatTitulo';
 
 import MaterialSubNavigation from '../components/MaterialSubNavigation';
 
@@ -297,20 +298,22 @@ const ProductGridPage = () => {
 
             {sortedProducts.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                    {sortedProducts.map((product) => (
+                    {sortedProducts.map((product) => {
+                        const titulo = formatearTitulo(product.titulo);
+                        return (
                         <Link to={`/producto/${product.id}`} key={product.id} className="group block h-full">
                             <div className="bg-white shadow-sm hover:shadow-md border border-gray-100 transition-all duration-300 overflow-hidden h-full flex flex-col">
                                 {/* Componente de imagen para la carga gradual. Ratio inline porque Tailwind v2 no genera aspect-[4/5] */}
                                 <div className="w-full overflow-hidden bg-gray-100" style={{ aspectRatio: '4 / 5' }}>
                                     <ProductImage
                                         src={product.imagen_principal_url}
-                                        alt={product.titulo}
+                                        alt={titulo}
                                         className="block h-full w-full object-cover"
                                     />
                                 </div>
 
                                 <div className="px-3 py-2.5 flex flex-col text-left">
-                                    <h3 className="text-xs md:text-sm font-medium truncate text-black leading-snug">{product.titulo}</h3>
+                                    <h3 className="text-xs md:text-sm font-medium truncate text-black leading-snug">{titulo}</h3>
                                     <p className="text-xs md:text-sm font-normal text-gray-600 mt-1">
                                         {product.precio
                                             ? `Desde S/ ${Number(product.precio).toFixed(2)}`
@@ -319,7 +322,8 @@ const ProductGridPage = () => {
                                 </div>
                             </div>
                         </Link>
-                    ))}
+                        );
+                    })}
                 </div>
             ) : (
                 <div className="text-center py-12 bg-gray-50 rounded-lg border border-dashed border-gray-300">

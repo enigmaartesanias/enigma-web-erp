@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { esStockInmediato } from '../utils/webPublic';
+import { formatearTitulo } from '../utils/formatTitulo';
 
 const cssPage = `
 .sp-badge-oferta {
@@ -182,12 +183,13 @@ const StockPage = () => {
                         const precioOferta = producto.price_offer !== null ? Number(producto.price_offer) : null;
                         const tieneOferta = precioOferta !== null && precioOferta > 0 && precioRegular !== null && precioOferta < precioRegular;
                         const precioVisible = tieneOferta ? precioOferta : precioRegular;
+                        const titulo = formatearTitulo(producto.titulo);
 
                         return (
                             <Link
                                 key={producto.id}
                                 to={`/producto/${producto.id}`}
-                                title={`Ver ficha de ${producto.titulo}`}
+                                title={`Ver ficha de ${titulo}`}
                                 className="group block"
                             >
                                 {/* ── Imagen del Producto ── */}
@@ -204,7 +206,7 @@ const StockPage = () => {
                                     {producto.imagen_principal_url ? (
                                         <img
                                             src={producto.imagen_principal_url}
-                                            alt={producto.titulo}
+                                            alt={titulo}
                                             loading="lazy"
                                             className="group-hover:scale-105 transition-transform duration-700 ease-out"
                                             style={{
@@ -236,7 +238,7 @@ const StockPage = () => {
                                             margin: 0,
                                         }}
                                     >
-                                        {producto.titulo}
+                                        {titulo}
                                     </h2>
 
                                     <div

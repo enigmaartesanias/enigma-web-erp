@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { esStockInmediato } from '../utils/webPublic';
+import { formatearTitulo } from '../utils/formatTitulo';
 
 /**
 - StockGrid: Piezas en taller con entrega inmediata — minimalista / joyería de autor
@@ -154,6 +155,7 @@ const StockGrid = () => {
                         const precioOferta = producto.price_offer !== null ? Number(producto.price_offer) : null;
                         const tieneOferta = precioOferta !== null && precioOferta > 0 && precioRegular !== null && precioOferta < precioRegular;
                         const precioVisible = tieneOferta ? precioOferta : precioRegular;
+                        const titulo = formatearTitulo(producto.titulo);
 
                         return (
                             <article key={producto.id} className="sg-card">
@@ -166,13 +168,13 @@ const StockGrid = () => {
 
                                     <Link
                                         to={`/producto/${producto.id}`}
-                                        title={`Ver ficha de ${producto.titulo}`}
+                                        title={`Ver ficha de ${titulo}`}
                                         className="sg-media-link"
                                     >
                                         {producto.imagen_principal_url ? (
                                             <img
                                                 src={producto.imagen_principal_url}
-                                                alt={producto.titulo}
+                                                alt={titulo}
                                                 loading="lazy"
                                                 className="sg-img"
                                             />
@@ -185,10 +187,10 @@ const StockGrid = () => {
                                 <div className="sg-body">
                                     <Link
                                         to={`/producto/${producto.id}`}
-                                        title={producto.titulo}
+                                        title={titulo}
                                         className="sg-title"
                                     >
-                                        {producto.titulo}
+                                        {titulo}
                                     </Link>
 
                                     <div className="sg-foot">

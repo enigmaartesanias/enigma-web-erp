@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Share2, Check } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { esVisibleEnWeb } from '../utils/webPublic';
+import { formatearTitulo } from '../utils/formatTitulo';
 
 import ImageModal from './ImageModal';
 
@@ -415,7 +416,7 @@ const ProductoDetalle = () => {
                                 margin: '0',
                             }}
                         >
-                            {producto.titulo}
+                            {formatearTitulo(producto.titulo)}
                         </h1>
 
                         <button

@@ -18,14 +18,13 @@ const MAX_ORIGINAL_BYTES = 5 * 1024 * 1024;
 
 const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
     const [detalle, setDetalle] = useState(item.detalle || '');
-    const [categoria, setCategoria] = useState(item.categoria || 'OTRO');
     const [saving, setSaving] = useState(false);
     const [justSaved, setJustSaved] = useState(false);
+    const categoriaLabel = CATEGORIA_LABELS[item.categoria] || CATEGORIA_LABELS.OTRO;
 
     useEffect(() => {
         setDetalle(item.detalle || '');
-        setCategoria(item.categoria || 'OTRO');
-    }, [item.id, item.detalle, item.categoria]);
+    }, [item.id, item.detalle]);
 
     useEffect(() => {
         if (!justSaved) return undefined;
@@ -33,16 +32,14 @@ const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
         return () => clearTimeout(timer);
     }, [justSaved]);
 
-    const dirty =
-        detalle.trim() !== (item.detalle || '').trim() ||
-        categoria !== (item.categoria || 'OTRO');
+    const dirty = detalle.trim() !== (item.detalle || '').trim();
 
     const showSaved = justSaved && !dirty;
 
     const handleSave = async () => {
         setSaving(true);
         try {
-            const ok = await onSave(item.id, { detalle, categoria });
+            const ok = await onSave(item.id, { detalle });
             if (ok) setJustSaved(true);
         } finally {
             setSaving(false);
@@ -87,6 +84,10 @@ const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
             </div>
 
             <div className="p-2.5 flex flex-col gap-2 flex-1">
+                <span className="inline-flex w-fit items-center rounded bg-stone-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-stone-500">
+                    {categoriaLabel}
+                </span>
+
                 <input
                     type="text"
                     value={detalle}
@@ -95,16 +96,6 @@ const BitacoraCard = ({ item, onSave, onToggle, onDelete }) => {
                     placeholder="Detalle (opcional)"
                     className="w-full rounded-md border border-stone-200 px-2 py-1.5 text-xs text-stone-700 focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-
-                <select
-                    value={categoria}
-                    onChange={(event) => setCategoria(event.target.value)}
-                    className="w-full rounded-md border border-stone-200 px-2 py-1.5 text-xs text-stone-700"
-                >
-                    {BITACORA_CATEGORIAS.map((key) => (
-                        <option key={key} value={key}>{CATEGORIA_LABELS[key]}</option>
-                    ))}
-                </select>
 
                 <div className="flex items-center justify-between gap-1.5 mt-auto pt-1">
                     <button

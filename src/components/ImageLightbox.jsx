@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 
 /**
- * ImageLightbox — visor de imagen tipo tarjeta flotante.
+ * ImageLightbox — visor de imagen tipo tarjeta flotante con zoom y arrastre.
  * Se cierra con la X, tocando fuera de la tarjeta o con Escape.
  */
 const ImageLightbox = ({ isOpen, onClose, imageUrl }) => {
@@ -64,15 +65,68 @@ const ImageLightbox = ({ isOpen, onClose, imageUrl }) => {
                     </svg>
                 </button>
 
-                <div className="il-img-wrap">
-                    <img
-                        src={imageUrl}
-                        alt="Imagen ampliada"
-                        className="il-img"
-                        draggable={false}
-                        onDragStart={(e) => e.preventDefault()}
-                    />
-                </div>
+                <TransformWrapper
+                    key={imageUrl}
+                    initialScale={1}
+                    minScale={1}
+                    maxScale={6}
+                    centerOnInit
+                    limitToBounds
+                    doubleClick={{ disabled: false, mode: 'toggle' }}
+                    wheel={{ step: 0.15 }}
+                    pinch={{ step: 5 }}
+                >
+                    {({ zoomIn, zoomOut, resetTransform }) => (
+                        <>
+                            <div className="il-img-wrap">
+                                <TransformComponent
+                                    wrapperClass="il-transform"
+                                    wrapperStyle={{ width: '100%', height: '100%' }}
+                                    contentClass="il-content"
+                                    contentStyle={{ width: '100%', height: '100%' }}
+                                >
+                                    <img
+                                        src={imageUrl}
+                                        alt="Imagen ampliada"
+                                        className="il-img"
+                                        draggable={false}
+                                        onDragStart={(e) => e.preventDefault()}
+                                    />
+                                </TransformComponent>
+                            </div>
+
+                            <div className="il-controls" role="group" aria-label="Controles de zoom">
+                                <button
+                                    type="button"
+                                    className="il-zoom-btn"
+                                    onClick={() => zoomOut()}
+                                    title="Alejar"
+                                    aria-label="Alejar imagen"
+                                >
+                                    −
+                                </button>
+                                <button
+                                    type="button"
+                                    className="il-zoom-btn"
+                                    onClick={() => zoomIn()}
+                                    title="Ampliar"
+                                    aria-label="Ampliar imagen"
+                                >
+                                    +
+                                </button>
+                                <button
+                                    type="button"
+                                    className="il-zoom-btn il-zoom-reset"
+                                    onClick={() => resetTransform()}
+                                    title="Restablecer zoom"
+                                    aria-label="Restablecer zoom"
+                                >
+                                    Restablecer
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </TransformWrapper>
             </div>
 
             <style>{`
@@ -87,7 +141,8 @@ const ImageLightbox = ({ isOpen, onClose, imageUrl }) => {
         }
         .il-card{
           position:relative;
-          max-width:min(920px,92vw);
+          box-sizing:border-box;
+          width:min(920px,92vw);
           max-height:calc(100dvh - 48px);
           padding:10px;
           background:#fdfaf6;
@@ -97,22 +152,31 @@ const ImageLightbox = ({ isOpen, onClose, imageUrl }) => {
           animation:ilRise .28s cubic-bezier(.2,.8,.2,1) both;
         }
         .il-img-wrap{
-          display:flex;align-items:center;justify-content:center;
-          max-height:calc(100dvh - 68px);
+          width:100%;
+          height:min(calc(100dvh - 68px),720px);
           overflow:hidden;
+          position:relative;
           background:#f3efe9;
+        }
+        .il-transform{
+          cursor:grab;
+          touch-action:none;
+        }
+        .il-transform:active{
+          cursor:grabbing;
+        }
+        .il-content{
+          display:flex;align-items:center;justify-content:center;
         }
         .il-img{
           display:block;
-          width:auto;height:auto;
-          max-width:100%;
-          max-height:calc(100dvh - 68px);
+          width:100%;height:100%;
           object-fit:contain;
           user-select:none;
           -webkit-user-drag:none;
         }
         .il-close{
-          position:absolute;top:-14px;right:-14px;
+          position:absolute;top:-14px;right:-14px;z-index:3;
           width:34px;height:34px;border-radius:50%;
           display:flex;align-items:center;justify-content:center;
           background:#12100d;color:#e5c378;
@@ -123,6 +187,33 @@ const ImageLightbox = ({ isOpen, onClose, imageUrl }) => {
         }
         .il-close:hover{background:#1d1813;transform:scale(1.06);}
         .il-close:focus-visible{outline:2px solid #c8964a;outline-offset:2px;}
+        .il-controls{
+          position:absolute;left:20px;bottom:20px;z-index:3;
+          display:flex;align-items:center;gap:6px;
+        }
+        .il-zoom-btn{
+          min-width:34px;height:34px;
+          display:inline-flex;align-items:center;justify-content:center;
+          padding:0 10px;
+          border-radius:999px;
+          border:1px solid rgba(229,195,120,0.55);
+          background:rgba(18,16,13,0.82);
+          color:#e5c378;
+          font-family:inherit;
+          font-size:18px;line-height:1;
+          box-shadow:0 6px 18px rgba(0,0,0,0.3);
+          cursor:pointer;
+          -webkit-tap-highlight-color:transparent;
+          transition:background .2s ease, transform .2s ease;
+        }
+        .il-zoom-btn:hover{background:#1d1813;transform:scale(1.04);}
+        .il-zoom-btn:focus-visible{outline:2px solid #c8964a;outline-offset:2px;}
+        .il-zoom-reset{
+          min-width:0;
+          padding:0 12px;
+          font-size:11px;
+          letter-spacing:.03em;
+        }
         @keyframes ilFade{from{opacity:0}to{opacity:1}}
         @keyframes ilRise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
         @media (prefers-reduced-motion: reduce){
@@ -130,8 +221,10 @@ const ImageLightbox = ({ isOpen, onClose, imageUrl }) => {
         }
         @media (max-width:480px){
           .il-backdrop{padding:16px;}
-          .il-card{max-width:100%;padding:8px;}
+          .il-card{width:100%;padding:8px;}
+          .il-img-wrap{height:min(calc(100dvh - 48px),720px);}
           .il-close{top:-12px;right:-8px;}
+          .il-controls{left:14px;bottom:14px;}
         }
       `}</style>
         </div>

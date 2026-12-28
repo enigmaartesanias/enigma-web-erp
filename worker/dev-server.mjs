@@ -57,5 +57,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(8787, "127.0.0.1", () => {
   console.log("Worker local en http://localhost:8787");
-  console.log("Modelo: " + (env.MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free"));
+  console.log("Motor local de reglas (sin IA).");
 });

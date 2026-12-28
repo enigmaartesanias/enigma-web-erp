@@ -9,9 +9,20 @@ const WORKER_URL = (import.meta.env.VITE_TERMINAL_URL || '').replace(/\/+$/, '')
 const DEBUG = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('debug') === '1';
 
-const REQUEST_TIMEOUT_MS = 60000;
+const REQUEST_TIMEOUT_MS = 30000;
 
-function valorCelda(value) {
+function etiquetaModulo(modulo) {
+    if (modulo === 'pedidos') return 'pedidos';
+    if (modulo === 'clientes') return 'clientes';
+    if (modulo === 'produccion') return 'producción';
+    return 'inicio';
+}
+
+function valorCelda(value, columna) {
+    if (columna === 'posible_duplicado') {
+        if (!value) return <span className="term-null">—</span>;
+        return <span className="term-dup">{String(value)}</span>;
+    }
     if (value === null || value === undefined) return <span className="term-null">∅</span>;
     if (typeof value === 'boolean') return value ? 'sí' : 'no';
     const texto = String(value);
@@ -19,13 +30,17 @@ function valorCelda(value) {
     return texto;
 }
 
+function esFilaTotal(row, columns) {
+    if (!row) return false;
+    const primera = columns && columns.length ? row[columns[0]] : null;
+    return typeof primera === 'string' && primera.toUpperCase() === 'TOTAL';
+}
+
 function mensajeError(status, data) {
     const code = data && data.error && data.error.code;
-    if (code === 'MODEL_AUTH') return 'La clave del modelo no es válida.';
     if (code === 'CONFIG') return 'El Worker no tiene configuración completa.';
-    if (code === 'SQL_INVALID') return 'El modelo generó una consulta no permitida. Reformula la pregunta.';
+    if (code === 'SQL_INVALID') return 'La consulta no pasó la validación de solo lectura.';
     if (status === 401) return 'Sesión expirada. Vuelve a iniciar sesión.';
-    if (status === 429) return 'Se alcanzó el límite de consultas del modelo gratuito. Intenta más tarde.';
     if (status === 504) return 'La consulta tardó demasiado. Intenta de nuevo.';
     if (status === 502 || status === 503) {
         return 'El servidor no pudo completar la consulta. Intenta de nuevo.';
@@ -38,6 +53,8 @@ const TerminalPage = () => {
     const navigate = useNavigate();
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
+    const [modulo, setModulo] = useState('inicio');
+    const [contexto, setContexto] = useState(null);
     const [loading, setLoading] = useState(false);
     const [vh, setVh] = useState(() => {
         if (typeof window === 'undefined') return 0;
@@ -70,7 +87,7 @@ const TerminalPage = () => {
         if (el) el.scrollTop = el.scrollHeight;
     }, [messages, loading]);
 
-    const enviar = async (textoForzado, opciones = {}) => {
+    const enviar = async (textoForzado) => {
         const pregunta = (textoForzado !== undefined ? textoForzado : input).trim();
         if (!pregunta || loading) return;
         if (!WORKER_URL) {
@@ -87,36 +104,18 @@ const TerminalPage = () => {
             return;
         }
 
-        const { silencioso = false } = opciones;
-
-        let historialFuente = messages.filter(
-            (m) => m.role === 'user' || (m.role === 'assistant' && m.tipo !== 'error')
-        );
-
-        // Al reintentar no repetimos la misma pregunta en el historial.
-        if (silencioso) {
-            for (let i = historialFuente.length - 1; i >= 0; i -= 1) {
-                if (historialFuente[i].role === 'user' && historialFuente[i].content === pregunta) {
-                    historialFuente = [
-                        ...historialFuente.slice(0, i),
-                        ...historialFuente.slice(i + 1),
-                    ];
-                    break;
-                }
-            }
-        }
-
-        const historial = historialFuente.slice(-3).map((m) => ({
-            role: m.role,
-            content: m.role === 'user'
-                ? m.content
-                : (m.sql ? `SQL ejecutado: ${m.sql}` : (m.mensaje || '')),
-        }));
+        const historial = messages
+            .filter((m) => m.role === 'user' || m.tipo === 'sql')
+            .slice(-6)
+            .map((m) => ({
+                role: m.role,
+                content: m.role === 'user'
+                    ? m.content
+                    : (m.sql ? `SQL ejecutado: ${m.sql}` : (m.mensaje || '')),
+            }));
 
         setInput('');
-        if (!silencioso) {
-            setMessages((prev) => [...prev, { role: 'user', content: pregunta }]);
-        }
+        setMessages((prev) => [...prev, { role: 'user', content: pregunta }]);
         setLoading(true);
 
         try {
@@ -125,10 +124,7 @@ const TerminalPage = () => {
             if (!token) throw Object.assign(new Error('SIN_SESION'), { status: 401 });
 
             if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                throw Object.assign(
-                    new Error('Sin conexión a internet. Revisa tu red e intenta de nuevo.'),
-                    { tipoRed: 'offline' }
-                );
+                throw new Error('Sin conexión a internet. Revisa tu red e intenta de nuevo.');
             }
 
             const controller = new AbortController();
@@ -142,20 +138,19 @@ const TerminalPage = () => {
                         'Content-Type': 'application/json',
                         Authorization: `Bearer ${token}`,
                     },
-                    body: JSON.stringify({ question: pregunta, history: historial }),
+                    body: JSON.stringify({
+                        question: pregunta,
+                        history: historial,
+                        module: modulo,
+                        contexto,
+                    }),
                     signal: controller.signal,
                 });
             } catch (netErr) {
                 if (netErr && netErr.name === 'AbortError') {
-                    throw Object.assign(
-                        new Error('La consulta tardó demasiado. Intenta de nuevo.'),
-                        { tipoRed: 'timeout' }
-                    );
+                    throw new Error('La consulta tardó demasiado. Intenta de nuevo.');
                 }
-                throw Object.assign(
-                    new Error('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'),
-                    { tipoRed: 'red' }
-                );
+                throw new Error('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.');
             } finally {
                 window.clearTimeout(timeoutId);
             }
@@ -170,61 +165,45 @@ const TerminalPage = () => {
             if (!res.ok || !data || data.ok !== true) {
                 const err = new Error(mensajeError(res.status, data));
                 err.status = res.status;
-                // Respuesta incompleta (por ejemplo, corte de red al final).
-                err.reintentable = !data;
                 throw err;
             }
 
-            if (data.tipo === 'falta') {
-                setMessages((prev) => [
-                    ...prev,
-                    {
-                        role: 'assistant',
-                        tipo: 'falta',
-                        mensaje: data.mensaje,
-                        avisos: data.avisos || [],
-                        modelo: data.modelo,
-                    },
-                ]);
-            } else {
-                setMessages((prev) => [
-                    ...prev,
-                    {
-                        role: 'assistant',
-                        tipo: 'sql',
-                        sql: data.sql,
-                        columns: data.columns || [],
-                        rows: data.rows || [],
-                        rowCount: data.rowCount || 0,
-                        avisos: data.avisos || [],
-                        modelo: data.modelo,
-                    },
-                ]);
+            const moduloRespuesta = data.modulo || modulo;
+            setModulo(moduloRespuesta);
+            if (data.contexto !== undefined) {
+                setContexto(data.contexto || null);
+            } else if (moduloRespuesta === 'inicio') {
+                setContexto(null);
             }
+
+            const mensaje = {
+                role: 'assistant',
+                tipo: data.tipo || 'mensaje',
+                mensaje: data.mensaje || '',
+                opciones: data.opciones || [],
+                avisos: data.avisos || [],
+                modulo: moduloRespuesta,
+            };
+
+            if (data.tipo === 'sql') {
+                mensaje.sql = data.sql;
+                mensaje.columns = data.columns || [];
+                mensaje.rows = data.rows || [];
+                mensaje.rowCount = data.rowCount || 0;
+                mensaje.limit = data.limit;
+            }
+
+            setMessages((prev) => [...prev, mensaje]);
         } catch (err) {
-            const status = err && err.status;
             const texto = err && err.message === 'SIN_SESION'
                 ? 'Sesión expirada. Vuelve a iniciar sesión.'
                 : (err && err.message) || 'No se pudo completar la consulta.';
-            const puedeReintentar = Boolean(
-                err && (
-                    err.tipoRed ||
-                    err.reintentable ||
-                    status === 429 ||
-                    status === 502 ||
-                    status === 503 ||
-                    status === 504
-                )
-            );
-
             setMessages((prev) => [
                 ...prev,
                 {
                     role: 'assistant',
                     tipo: 'error',
                     mensaje: texto,
-                    status,
-                    retry: puedeReintentar ? pregunta : undefined,
                 },
             ]);
         } finally {
@@ -236,12 +215,6 @@ const TerminalPage = () => {
         }
     };
 
-    const reintentar = (indice, mensaje) => {
-        if (loading || !mensaje || !mensaje.retry) return;
-        setMessages((prev) => prev.filter((_, i) => i !== indice));
-        enviar(mensaje.retry, { silencioso: true });
-    };
-
     const onSubmit = (e) => {
         e.preventDefault();
         enviar();
@@ -250,6 +223,8 @@ const TerminalPage = () => {
     const limpiar = () => {
         setMessages([]);
         setInput('');
+        setModulo('inicio');
+        setContexto(null);
         if (inputRef.current) inputRef.current.focus();
     };
 
@@ -258,6 +233,25 @@ const TerminalPage = () => {
             e.preventDefault();
             enviar();
         }
+    };
+
+    const renderOpciones = (opciones) => {
+        if (!opciones || opciones.length === 0) return null;
+        return (
+            <div className="term-opciones">
+                {opciones.map((op, j) => (
+                    <button
+                        key={`${op.enviar}-${j}`}
+                        type="button"
+                        className="term-opcion"
+                        onClick={() => enviar(op.enviar)}
+                        disabled={loading}
+                    >
+                        {op.label || op.mostrar || op.enviar}
+                    </button>
+                ))}
+            </div>
+        );
     };
 
     return (
@@ -273,7 +267,8 @@ const TerminalPage = () => {
             <main className="term-log" ref={logRef} aria-live="polite">
                 {messages.length === 0 && (
                     <div className="term-empty">
-                        <p className="term-empty-line">&gt; esperando consulta</p>
+                        <p className="term-empty-line">&gt; terminal enigma · motor local de reglas</p>
+                        <p className="term-empty-line">&gt; escribe /pedidos, /clientes, /produccion o una consulta</p>
                     </div>
                 )}
 
@@ -287,32 +282,63 @@ const TerminalPage = () => {
                         );
                     }
 
-                    if (m.tipo === 'falta') {
+                    if (m.tipo === 'error') {
                         return (
                             <div className="term-a" key={`a-${i}`}>
-                                <div className="term-falta">{m.mensaje}</div>
+                                <div className="term-error">{m.mensaje}</div>
+                            </div>
+                        );
+                    }
+
+                    if (m.tipo === 'sql') {
+                        const columns = m.columns || [];
+                        const rows = m.rows || [];
+                        return (
+                            <div className="term-a" key={`a-${i}`}>
+                                {rows.length > 0 ? (
+                                    <div className="term-table-wrap">
+                                        <table className="term-table">
+                                            <thead>
+                                                <tr>
+                                                    {columns.map((c) => <th key={c}>{c}</th>)}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {rows.map((row, r) => (
+                                                    <tr
+                                                        key={r}
+                                                        className={esFilaTotal(row, columns) ? 'term-total-row' : undefined}
+                                                    >
+                                                        {columns.map((c) => (
+                                                            <td key={c}>{valorCelda(row[c], c)}</td>
+                                                        ))}
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <div className="term-nodata">sin resultados</div>
+                                )}
+
+                                <div className="term-meta">
+                                    {m.rowCount} fila{m.rowCount === 1 ? '' : 's'}
+                                    {m.rowCount >= (m.limit || 200) ? ` · límite ${m.limit || 200}` : ''}
+                                </div>
+
                                 {m.avisos && m.avisos.length > 0 && (
                                     <ul className="term-avisos">
                                         {m.avisos.map((a, j) => <li key={j}>{a}</li>)}
                                     </ul>
                                 )}
-                            </div>
-                        );
-                    }
 
-                    if (m.tipo === 'error') {
-                        return (
-                            <div className="term-a" key={`a-${i}`}>
-                                <div className="term-error">{m.mensaje}</div>
-                                {m.retry && (
-                                    <button
-                                        type="button"
-                                        className="term-retry"
-                                        onClick={() => reintentar(i, m)}
-                                        disabled={loading}
-                                    >
-                                        Reintentar
-                                    </button>
+                                {renderOpciones(m.opciones)}
+
+                                {DEBUG && m.sql && (
+                                    <details className="term-sql-wrap">
+                                        <summary>sql ejecutado</summary>
+                                        <code className="term-sql">{m.sql}</code>
+                                    </details>
                                 )}
                             </div>
                         );
@@ -320,46 +346,13 @@ const TerminalPage = () => {
 
                     return (
                         <div className="term-a" key={`a-${i}`}>
-                            {m.rows && m.rows.length > 0 ? (
-                                <div className="term-table-wrap">
-                                    <table className="term-table">
-                                        <thead>
-                                            <tr>
-                                                {m.columns.map((c) => <th key={c}>{c}</th>)}
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {m.rows.map((row, r) => (
-                                                <tr key={r}>
-                                                    {m.columns.map((c) => (
-                                                        <td key={c}>{valorCelda(row[c])}</td>
-                                                    ))}
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            ) : (
-                                <div className="term-nodata">sin resultados</div>
-                            )}
-
-                            <div className="term-meta">
-                                {m.rowCount} fila{m.rowCount === 1 ? '' : 's'}
-                                {m.rowCount >= 200 ? ' · límite 200' : ''}
-                            </div>
-
+                            {m.mensaje && <div className="term-respuesta">{m.mensaje}</div>}
                             {m.avisos && m.avisos.length > 0 && (
                                 <ul className="term-avisos">
                                     {m.avisos.map((a, j) => <li key={j}>{a}</li>)}
                                 </ul>
                             )}
-
-                            {DEBUG && m.sql && (
-                                <details className="term-sql-wrap">
-                                    <summary>sql ejecutado</summary>
-                                    <code className="term-sql">{m.sql}</code>
-                                </details>
-                            )}
+                            {renderOpciones(m.opciones)}
                         </div>
                     );
                 })}
@@ -382,21 +375,24 @@ const TerminalPage = () => {
                     <Trash2 size={18} />
                 </button>
 
-                <input
-                    ref={inputRef}
-                    className="term-input"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={onKeyDown}
-                    placeholder="consulta…"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="sentences"
-                    spellCheck={false}
-                    enterKeyHint="send"
-                    disabled={loading}
-                    aria-label="Consulta"
-                />
+                <div className="term-input-wrap">
+                    <span className="term-prompt">{etiquetaModulo(modulo)} &gt;</span>
+                    <input
+                        ref={inputRef}
+                        className="term-input"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={onKeyDown}
+                        placeholder="consulta…"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="sentences"
+                        spellCheck={false}
+                        enterKeyHint="send"
+                        disabled={loading}
+                        aria-label="Consulta"
+                    />
+                </div>
 
                 <button
                     type="submit"

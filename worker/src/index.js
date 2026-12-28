@@ -1,23 +1,22 @@
 import { neon } from "@neondatabase/serverless";
-import { SCHEMA_PROMPT, promptFiltros } from "./prompt.js";
 import { validateSql, ValidationError, MAX_ROWS } from "./validateSql.js";
-import { parsearPregunta, validarFiltrosIA, fechaActualLima, motivoFalta } from "./parser.js";
+import { parsear } from "./parser.js";
 import { construirConsulta } from "./consultas.js";
+import { normalizar, distancia } from "./texto.js";
+import {
+  cargarVocabulario,
+  registrarPendiente,
+  listarPendientes,
+  obtenerPendientePalabra,
+  guardarAprendizaje,
+  marcarPendiente,
+} from "./vocabulario.js";
 
-const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free";
 const MAX_QUESTION_CHARS = 500;
-const MAX_HISTORY_MESSAGES = 6;
-const MAX_HISTORY_CHARS = 800;
 const MAX_BODY_BYTES = 20000;
 const AUTH_TIMEOUT_MS = 8000;
-const MODEL_TIMEOUT_MS = 30000;
 const SQL_TIMEOUT_MS = 10000;
-const REQUEST_DEADLINE_MS = 45000;
-const MIN_MODEL_MS = 5000;
-const MIN_SQL_MS = 2000;
-const MODEL_ATTEMPTS = 2;
-const MODEL_RETRY_DELAY_MS = 1000;
+const REQUEST_DEADLINE_MS = 20000;
 
 const DEFAULT_ORIGINS = [
   "https://artesaniasenigma.com",
@@ -25,6 +24,8 @@ const DEFAULT_ORIGINS = [
   "https://aldoartesanias.web.app",
   "https://aldoartesanias.firebaseapp.com",
 ];
+
+const MODULOS_VALIDOS = new Set(["pedidos", "clientes", "produccion"]);
 
 function allowedOrigins(env) {
   const raw = env && env.ALLOWED_ORIGINS;
@@ -103,186 +104,11 @@ async function verifySupabaseToken(token, env) {
       return { ok: false, code: "AUTH", message: "Token de Supabase sin usuario" };
     }
     return { ok: true, user };
-  } catch (err) {
-    return { ok: false, code: "AUTH", message: "No se pudo validar el token", detail: String(err) };
+  } catch {
+    return { ok: false, code: "AUTH", message: "No se pudo validar el token" };
   } finally {
     clearTimeout(timer);
   }
-}
-
-function sanitizeHistory(history) {
-  if (!Array.isArray(history)) return [];
-  return history
-    .slice(-MAX_HISTORY_MESSAGES)
-    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
-}
-
-function extractJson(text) {
-  let s = String(text == null ? "" : text).trim();
-  s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
-  const start = s.indexOf("{");
-  const end = s.lastIndexOf("}");
-  if (start === -1 || end === -1 || end < start) {
-    throw new Error("El modelo no devolvió JSON");
-  }
-  return JSON.parse(s.slice(start, end + 1));
-}
-
-function normalizeAvisos(value) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((v) => typeof v === "string" && v.trim())
-    .slice(0, 5)
-    .map((v) => v.trim().slice(0, 200));
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function modelList(env) {
-  const raw = (env && env.MODEL) || DEFAULT_MODEL;
-  const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
-  return list.length ? list : [DEFAULT_MODEL];
-}
-
-async function requestModel(env, model, messages, maxTokens, timeoutMs = MODEL_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(1000, timeoutMs));
-  try {
-    const res = await fetch(OPENROUTER_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://artesaniasenigma.com",
-        "X-Title": "Enigma Terminal",
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0,
-        max_tokens: maxTokens,
-        response_format: { type: "json_object" },
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      const err = new Error(`OpenRouter ${res.status}: ${detail.slice(0, 300)}`);
-      err.status = res.status;
-      err.code = res.status === 429
-        ? "RATE_LIMIT"
-        : (res.status === 401 || res.status === 403 ? "MODEL_AUTH" : "MODEL");
-      throw err;
-    }
-
-    const data = await res.json();
-    const choice = (data && data.choices && data.choices[0]) || {};
-    return {
-      content: choice.message ? choice.message.content : "",
-      finish: choice.finish_reason || "",
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function isRetryable(err) {
-  return Boolean(
-    err && (err.retryable || err.status === 429 || err.status >= 500)
-  );
-}
-
-async function callModel(env, question, history, deadline, systemPrompt = SCHEMA_PROMPT) {
-  if (!env.OPENROUTER_API_KEY) {
-    const err = new Error("Falta OPENROUTER_API_KEY");
-    err.code = "CONFIG";
-    throw err;
-  }
-
-  const limite = deadline || Date.now() + REQUEST_DEADLINE_MS;
-  const messages = [
-    { role: "system", content: systemPrompt },
-    ...history,
-    { role: "user", content: question },
-  ];
-
-  let lastError = null;
-
-  for (const model of modelList(env)) {
-    for (let attempt = 1; attempt <= MODEL_ATTEMPTS; attempt++) {
-      const restante = limite - Date.now();
-      if (restante < MIN_MODEL_MS + MIN_SQL_MS) {
-        const err = new Error("La consulta tardó demasiado. Intenta de nuevo.");
-        err.code = "TIMEOUT";
-        throw err;
-      }
-
-      try {
-        let result = await requestModel(
-          env,
-          model,
-          messages,
-          1500,
-          Math.min(MODEL_TIMEOUT_MS, restante - MIN_SQL_MS)
-        );
-
-        if (result.finish === "length") {
-          const restante2 = limite - Date.now();
-          if (restante2 < MIN_MODEL_MS + MIN_SQL_MS) {
-            const err = new Error("La consulta tardó demasiado. Intenta de nuevo.");
-            err.code = "TIMEOUT";
-            throw err;
-          }
-          result = await requestModel(
-            env,
-            model,
-            messages,
-            4000,
-            Math.min(MODEL_TIMEOUT_MS, restante2 - MIN_SQL_MS)
-          );
-        }
-
-        if (result.finish === "length") {
-          const err = new Error("El modelo truncó la respuesta");
-          err.code = "MODEL";
-          throw err;
-        }
-
-        try {
-          return { parsed: extractJson(result.content), model };
-        } catch (parseErr) {
-          parseErr.retryable = true;
-          throw parseErr;
-        }
-      } catch (err) {
-        lastError = err;
-
-        // Un timeout del modelo no se reintenta: solo alargaría la espera.
-        if (err && err.name === "AbortError") {
-          const timeoutErr = new Error("La consulta tardó demasiado. Intenta de nuevo.");
-          timeoutErr.code = "TIMEOUT";
-          throw timeoutErr;
-        }
-
-        const restante3 = limite - Date.now();
-        if (
-          attempt < MODEL_ATTEMPTS &&
-          isRetryable(err) &&
-          restante3 > MIN_MODEL_MS + MIN_SQL_MS + MODEL_RETRY_DELAY_MS
-        ) {
-          await sleep(MODEL_RETRY_DELAY_MS);
-          continue;
-        }
-        break;
-      }
-    }
-  }
-
-  throw lastError || new Error("Ningún modelo respondió");
 }
 
 async function executeSql(env, query, deadline, params = []) {
@@ -322,156 +148,297 @@ async function executeSql(env, query, deadline, params = []) {
   }
 }
 
-function contextoPrevio(history, ahora) {
-  let contexto = null;
-  for (const mensaje of history || []) {
-    if (!mensaje || mensaje.role !== "user" || typeof mensaje.content !== "string") continue;
-    contexto = parsearPregunta(mensaje.content, { ahora, previo: contexto });
-  }
-  return contexto;
-}
+function marcarDuplicados(rows) {
+  const items = rows.map((row, idx) => ({
+    idx,
+    nombre: normalizar(row.nombre),
+    original: String(row.nombre || "").trim(),
+    tel: String(row.telefono || "").replace(/\D/g, ""),
+  }));
+  const motivos = rows.map(() => new Set());
 
-function fechaLimaTexto(ahora) {
-  const { anio, mes, dia } = fechaActualLima(ahora);
-  const mm = String(mes).padStart(2, "0");
-  const dd = String(dia).padStart(2, "0");
-  return `${anio}-${mm}-${dd}`;
-}
-
-async function ejecutarFiltros(env, filtros, model, limite, extra = {}) {
-  const consulta = construirConsulta(filtros);
-  const finalSql = validateSql(consulta.sql);
-  const sqlInicio = Date.now();
-  const rows = await executeSql(env, finalSql, limite, consulta.params);
-  const sqlMs = Date.now() - sqlInicio;
-  const columns = rows.length ? Object.keys(rows[0]) : [];
-  const avisos = [...consulta.avisos];
-
-  if (filtros.intencion === "pedidos_cliente" && rows.length) {
-    const clientes = [...new Set(rows.map((r) => r.cliente).filter(Boolean))];
-    if (clientes.length > 1) {
-      avisos.push(`El nombre coincide con varios clientes: ${clientes.slice(0, 5).join(", ")}.`);
+  const porNombre = new Map();
+  const porTelefono = new Map();
+  for (const it of items) {
+    if (it.nombre) {
+      if (!porNombre.has(it.nombre)) porNombre.set(it.nombre, []);
+      porNombre.get(it.nombre).push(it);
+    }
+    if (it.tel.length >= 6) {
+      if (!porTelefono.has(it.tel)) porTelefono.set(it.tel, []);
+      porTelefono.get(it.tel).push(it);
     }
   }
-  if (avisos.length > 5) avisos.length = 5;
+  for (const grupo of porNombre.values()) {
+    if (grupo.length > 1) {
+      for (const it of grupo) motivos[it.idx].add("nombre repetido");
+    }
+  }
+  for (const grupo of porTelefono.values()) {
+    if (grupo.length > 1) {
+      for (const it of grupo) motivos[it.idx].add("mismo teléfono");
+    }
+  }
 
-  const timing = {
-    event: "timing",
-    tipo: "sql",
-    modelo: model,
-    sqlMs,
-    rowCount: rows.length,
-  };
-  if (extra.parserMs != null) timing.parserMs = extra.parserMs;
-  if (extra.modeloMs != null) timing.modeloMs = extra.modeloMs;
-  console.log(JSON.stringify(timing));
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i];
+      const b = items[j];
+      if (!a.nombre || !b.nombre) continue;
+      if (Math.min(a.nombre.length, b.nombre.length) < 3) continue;
+      if (Math.abs(a.nombre.length - b.nombre.length) > 2) continue;
+      if (distancia(a.nombre, b.nombre) <= 2) {
+        motivos[a.idx].add(`similar a «${b.original}»`);
+        motivos[b.idx].add(`similar a «${a.original}»`);
+      }
+    }
+  }
 
+  return rows.map((row, idx) => {
+    const lista = [...motivos[idx]];
+    return {
+      ...row,
+      posible_duplicado: lista.length ? `posible duplicado (${lista.join("; ")})` : null,
+    };
+  });
+}
+
+async function nombresPedidosSinCliente(env, deadline) {
+  const rawSql = `SELECT DISTINCT btrim(p.nombre_cliente) AS nombre
+FROM public.pedidos p
+WHERE btrim(COALESCE(p.nombre_cliente, '')) <> ''
+  AND NOT EXISTS (
+    SELECT 1 FROM public.clientes c
+    WHERE translate(lower(btrim(COALESCE(c.nombre, ''))), 'áéíóúüñ', 'aeiouun')
+        = translate(lower(btrim(COALESCE(p.nombre_cliente, ''))), 'áéíóúüñ', 'aeiouun')
+  )
+ORDER BY 1`;
+  try {
+    const sql = validateSql(rawSql);
+    const rows = await executeSql(env, sql, deadline);
+    return rows.map((r) => r.nombre).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function mensajeBase(parsed, extra = {}) {
   return {
-    tipo: "sql",
-    sql: finalSql,
-    columns,
-    rows,
-    rowCount: rows.length,
-    limit: MAX_ROWS,
-    avisos,
-    modelo: model,
+    tipo: parsed.accion,
+    mensaje: parsed.mensaje || "",
+    opciones: Array.isArray(parsed.opciones) ? parsed.opciones : [],
+    avisos: Array.isArray(parsed.avisos) ? parsed.avisos : [],
+    modulo: parsed.modulo || "inicio",
+    ...extra,
   };
 }
 
-export async function answerQuestion(env, question, history, deadline) {
+export async function answerQuestion(env, question, history, deadline, options = {}) {
   const limite = deadline || Date.now() + REQUEST_DEADLINE_MS;
   const ahora = new Date();
-  const parserInicio = Date.now();
-  const previo = contextoPrevio(history, ahora);
-  const filtros = parsearPregunta(question, { ahora, previo });
-  const parserMs = Date.now() - parserInicio;
+  const modulo = MODULOS_VALIDOS.has(options.modulo) ? options.modulo : "inicio";
+  const inicio = Date.now();
 
-  if (filtros) {
-    return ejecutarFiltros(env, filtros, "local", limite, { parserMs });
-  }
+  const vocab = await cargarVocabulario(env);
+  const parsed = parsear(question, {
+    ahora,
+    vocab,
+    modulo,
+    contexto: options.contexto,
+  });
 
-  const usarSqlIA = String(env.USAR_SQL_IA || "").trim().toLowerCase() === "true";
+  switch (parsed.accion) {
+    case "consulta": {
+      const filtros = parsed.filtros;
+      const consulta = construirConsulta(filtros);
+      const finalSql = validateSql(consulta.sql);
+      const sqlInicio = Date.now();
+      let rows = await executeSql(env, finalSql, limite, consulta.params);
+      const sqlMs = Date.now() - sqlInicio;
+      const avisos = [...(parsed.avisos || []), ...(consulta.avisos || [])];
 
-  if (!usarSqlIA) {
-    const motivo = motivoFalta(question);
-    if (motivo) {
-      console.log(JSON.stringify({ event: "timing", tipo: "falta", modelo: "local", parserMs }));
-      return { tipo: "falta", mensaje: motivo, avisos: [], modelo: "local" };
-    }
+      if (filtros.intencion === "clientes_listar") {
+        rows = marcarDuplicados(rows);
+      }
 
-    const modeloInicio = Date.now();
-    const { parsed, model } = await callModel(
-      env,
-      question,
-      history,
-      limite,
-      promptFiltros(fechaLimaTexto(ahora))
-    );
-    const modeloMs = Date.now() - modeloInicio;
-    const filtrosIA = validarFiltrosIA(parsed, { ahora });
+      if (filtros.intencion === "clientes_listar" || filtros.intencion === "clientes_buscar") {
+        const sinCliente = await nombresPedidosSinCliente(env, limite);
+        if (sinCliente.length) {
+          const muestra = sinCliente.slice(0, 4).map((n) => `«${n}»`).join(", ");
+          avisos.push(
+            `Hay ${sinCliente.length} nombre(s) de pedidos que no están en clientes: ${muestra}${sinCliente.length > 4 ? "…" : ""}.`
+          );
+        }
+      }
 
-    if (!filtrosIA) {
-      console.log(JSON.stringify({ event: "timing", tipo: "falta", modeloMs, model }));
+      if (filtros.cliente && rows.length) {
+        const nombres = [...new Set(rows.map((r) => r.cliente).filter(Boolean))];
+        if (nombres.length > 1) {
+          avisos.push(`El nombre coincide con varios clientes: ${nombres.slice(0, 5).join(", ")}.`);
+        }
+      }
+      if (filtros.intencion === "clientes_buscar" && rows.length === 0) {
+        avisos.push(`No se encontraron pedidos para «${filtros.buscar || filtros.cliente || ""}».`);
+      }
+      if (filtros.cliente && rows.length === 0 && filtros.intencion !== "clientes_buscar") {
+        avisos.push(`No se encontraron resultados para «${filtros.cliente}».`);
+      }
+
+      if (avisos.length > 8) avisos.length = 8;
+      const columns = rows.length ? Object.keys(rows[0]) : [];
+      console.log(JSON.stringify({
+        event: "timing",
+        tipo: "sql",
+        sqlMs,
+        parserMs: sqlInicio - inicio,
+        totalMs: Date.now() - inicio,
+        rowCount: rows.length,
+        intencion: filtros.intencion,
+      }));
+
       return {
-        tipo: "falta",
-        mensaje: "[FALTA DATO]: la pregunta no coincide con una consulta disponible. Reformula o sé más específico.",
-        avisos: [],
-        modelo: model,
+        tipo: "sql",
+        sql: finalSql,
+        columns,
+        rows,
+        rowCount: rows.length,
+        limit: MAX_ROWS,
+        avisos,
+        modulo: parsed.modulo,
+        contexto: {
+          modulo: parsed.modulo,
+          filtros: JSON.parse(JSON.stringify(filtros)),
+        },
       };
     }
 
-    if (filtrosIA.falta) {
-      console.log(JSON.stringify({ event: "timing", tipo: "falta", modeloMs, model }));
-      return { tipo: "falta", mensaje: filtrosIA.falta, avisos: [], modelo: model };
+    case "pendientes": {
+      const items = await listarPendientes(env);
+      const rows = items.map((r) => ({
+        id: r.id,
+        tipo: r.tipo,
+        texto: r.texto,
+        modulo: r.modulo,
+        veces: r.veces,
+        estado: r.estado,
+      }));
+      return {
+        tipo: "sql",
+        sql: null,
+        columns: rows.length ? Object.keys(rows[0]) : [],
+        rows,
+        rowCount: rows.length,
+        limit: MAX_ROWS,
+        avisos: rows.length
+          ? ["Pendientes guardados. Usa /aprender palabra tipo valor o /descartar id."]
+          : ["No hay pendientes guardados."],
+        modulo: parsed.modulo || "inicio",
+        opciones: [],
+      };
     }
 
-    return ejecutarFiltros(env, filtrosIA, model, limite, { modeloMs });
+    case "palabra": {
+      const palabras = Array.isArray(parsed.palabras) && parsed.palabras.length
+        ? parsed.palabras
+        : [parsed.palabra];
+      for (const palabra of palabras) {
+        await registrarPendiente(env, {
+          tipo: "palabra",
+          texto: palabra,
+          textoOriginal: question,
+          modulo: parsed.modulo,
+          contexto: question,
+        });
+      }
+      return mensajeBase(parsed);
+    }
+
+    case "falta": {
+      let avisos = Array.isArray(parsed.avisos) ? [...parsed.avisos] : [];
+      if (parsed.guardarPendiente) {
+        const texto = normalizar(question) || String(question || "").trim();
+        const guardado = await registrarPendiente(env, {
+          tipo: "consulta",
+          texto,
+          textoOriginal: question,
+          modulo: parsed.modulo,
+          contexto: options.contexto ? JSON.stringify(options.contexto).slice(0, 500) : null,
+        });
+        if (guardado.ok) {
+          avisos = [...avisos, "Consulta guardada en /pendientes."];
+        }
+      }
+      return mensajeBase(parsed, { avisos });
+    }
+
+    case "aprender": {
+      const resultado = await guardarAprendizaje(env, parsed);
+      if (resultado.ok) {
+        return {
+          tipo: "aprendizaje",
+          mensaje: `Aprendí: «${parsed.palabra}» → ${parsed.tipo}: ${parsed.valor}.`,
+          opciones: [
+            { label: "Ver pendientes", enviar: "/pendientes", mostrar: "/pendientes" },
+          ],
+          avisos: [],
+          modulo: parsed.modulo || "inicio",
+        };
+      }
+      return {
+        tipo: "aprendizaje",
+        mensaje: "No se pudo guardar el aprendizaje en el vocabulario.",
+        opciones: parsed.opciones || [],
+        avisos: [],
+        modulo: parsed.modulo || "inicio",
+      };
+    }
+
+    case "ignorar": {
+      if (parsed.palabra) {
+        const pend = await obtenerPendientePalabra(env, parsed.palabra);
+        if (pend) await marcarPendiente(env, pend.id, "descartada");
+      }
+      return {
+        tipo: "aprendizaje",
+        mensaje: parsed.palabra
+          ? `Se ignoró «${parsed.palabra}»; ya no se preguntará.`
+          : "Indica la palabra a ignorar: /ignorar palabra.",
+        opciones: [
+          { label: "Ver pendientes", enviar: "/pendientes", mostrar: "/pendientes" },
+        ],
+        avisos: [],
+        modulo: parsed.modulo || "inicio",
+      };
+    }
+
+    case "descartar": {
+      const ok = Number.isInteger(parsed.id) && parsed.id > 0
+        ? await marcarPendiente(env, parsed.id, "descartada")
+        : { ok: false };
+      return {
+        tipo: "aprendizaje",
+        mensaje: ok.ok
+          ? `Pendiente #${parsed.id} descartado.`
+          : "Indica un id válido: /descartar 12.",
+        opciones: [
+          { label: "Ver pendientes", enviar: "/pendientes", mostrar: "/pendientes" },
+        ],
+        avisos: [],
+        modulo: parsed.modulo || "inicio",
+      };
+    }
+
+    case "parcial":
+    case "ayuda":
+    case "home":
+    case "aprender_tipo":
+    case "aprender_valor":
+    case "ayuda_aprender":
+    default:
+      return mensajeBase(parsed, {
+        modulo: parsed.modulo || modulo,
+      });
   }
-
-  const modeloInicio = Date.now();
-  const { parsed, model } = await callModel(env, question, history, limite);
-  const modeloMs = Date.now() - modeloInicio;
-  const avisos = normalizeAvisos(parsed && parsed.avisos);
-
-  if (parsed && parsed.tipo === "falta") {
-    console.log(JSON.stringify({ event: "timing", tipo: "falta", modeloMs, model }));
-    const mensaje = typeof parsed.mensaje === "string" && parsed.mensaje.trim()
-      ? parsed.mensaje.trim()
-      : "[FALTA DATO]: la pregunta no se puede responder con los datos disponibles";
-    return { tipo: "falta", mensaje, avisos, modelo: model };
-  }
-
-  if (!parsed || parsed.tipo !== "sql" || typeof parsed.sql !== "string") {
-    const err = new Error("Respuesta del modelo sin SQL válido");
-    err.code = "MODEL";
-    throw err;
-  }
-
-  const finalSql = validateSql(parsed.sql);
-  const sqlInicio = Date.now();
-  const rows = await executeSql(env, finalSql, limite);
-  const sqlMs = Date.now() - sqlInicio;
-  const columns = rows.length ? Object.keys(rows[0]) : [];
-
-  console.log(JSON.stringify({
-    event: "timing",
-    tipo: "sql",
-    modeloMs,
-    sqlMs,
-    rowCount: rows.length,
-    model,
-  }));
-
-  return {
-    tipo: "sql",
-    sql: finalSql,
-    columns,
-    rows,
-    rowCount: rows.length,
-    limit: MAX_ROWS,
-    avisos,
-    modelo: model,
-  };
 }
 
 export default {
@@ -532,11 +499,14 @@ export default {
       return fail("QUESTION", `La pregunta supera ${MAX_QUESTION_CHARS} caracteres`, 400, origin, env);
     }
 
-    const history = sanitizeHistory(body.history);
+    const opciones = {
+      modulo: typeof body.module === "string" ? body.module : undefined,
+      contexto: body.contexto && typeof body.contexto === "object" ? body.contexto : undefined,
+    };
 
     try {
       const deadline = Date.now() + REQUEST_DEADLINE_MS;
-      const result = await answerQuestion(env, question, history, deadline);
+      const result = await answerQuestion(env, question, [], deadline, opciones);
       console.log(JSON.stringify({
         event: "request",
         ok: true,
@@ -561,13 +531,7 @@ export default {
       if (err instanceof ValidationError) {
         return fail("SQL_INVALID", err.message, 422, origin, env);
       }
-      const status = code === "CONFIG"
-        ? 500
-        : code === "TIMEOUT"
-          ? 504
-          : code === "RATE_LIMIT"
-            ? 429
-            : 502;
+      const status = code === "CONFIG" ? 500 : (code === "TIMEOUT" ? 504 : 502);
       return fail(code, err.message || "Error interno", status, origin, env);
     }
   },

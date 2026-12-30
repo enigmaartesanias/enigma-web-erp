@@ -29,6 +29,14 @@ const NotaPedido = ({ isOpen, pedido, ultimoPago = null, variante = null, onClos
 
     // Resumen de productos para nota de cancelación
     const detalles = pedido.detalles_pedido || [];
+    const subtotalProductos = Number(
+        pedido.precio_total_sin_igv ?? detalles.reduce(
+            (acc, d) => acc + (Number(d.cantidad) || 0) * (Number(d.precio_unitario) || 0),
+            0
+        )
+    ) || 0;
+    const montoEnvio = Number(pedido.envio_cobrado_al_cliente) || 0;
+    const envioPagoDestino = Boolean(pedido.envio_pago_pendiente) && montoEnvio === 0;
     const resumenProductos = detalles.length === 0
         ? 'Joyas artesanales'
         : detalles.length === 1
@@ -253,7 +261,17 @@ const NotaPedido = ({ isOpen, pedido, ultimoPago = null, variante = null, onClos
                             {/* Desglose de Pagos */}
                             <div className="space-y-2 py-1 text-xs">
                                 <div className="flex justify-between text-gray-600">
-                                    <span>Total del pedido</span>
+                                    <span>Subtotal productos</span>
+                                    <span className="font-semibold text-gray-800">S/ {subtotalProductos.toFixed(2)}</span>
+                                </div>
+                                {pedido.requiere_envio && (
+                                    <div className="flex justify-between text-blue-700">
+                                        <span>Envío {envioPagoDestino ? '(Pago en destino)' : ''}</span>
+                                        <span className="font-semibold">S/ {montoEnvio.toFixed(2)}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between text-gray-600 border-t border-dashed border-gray-200 pt-2">
+                                    <span className="font-semibold text-gray-700">Total del pedido</span>
                                     <span className="font-bold text-gray-900">S/ {totalPedido.toFixed(2)}</span>
                                 </div>
                                 <div className="flex justify-between text-gray-600">

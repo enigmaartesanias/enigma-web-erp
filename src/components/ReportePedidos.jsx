@@ -50,6 +50,7 @@ const ReportePedidos = () => {
     // Rango del año en curso: el 1 de enero salta solo al año nuevo.
     const [fechaInicio, setFechaInicio] = useState(`${ANIO}-01-01`);
     const [fechaFin, setFechaFin] = useState(`${ANIO}-12-31`);
+    const [anioSeleccionado, setAnioSeleccionado] = useState(String(ANIO));
 
     const [busqueda, setBusqueda] = useState('');
     const [tipo, setTipo] = useState('');
@@ -73,6 +74,20 @@ const ReportePedidos = () => {
         })();
         return () => { activo = false; };
     }, []);
+
+    const aniosDisponibles = useMemo(() => {
+        const set = new Set(pedidos.map((p) => (fechaDePedido(p) || '').slice(0, 4)).filter(Boolean));
+        set.add(String(ANIO));
+        return [...set].sort((a, b) => b.localeCompare(a));
+    }, [pedidos]);
+
+    const cambiarAnio = (anio) => {
+        setAnioSeleccionado(anio);
+        if (anio) {
+            setFechaInicio(`${anio}-01-01`);
+            setFechaFin(`${anio}-12-31`);
+        }
+    };
 
     // Pedidos del rango de fechas (los cancelados no cuentan).
     const delRango = useMemo(() => pedidos.filter((pedido) => {
@@ -176,6 +191,7 @@ const ReportePedidos = () => {
     const limpiarFiltros = () => {
         setFechaInicio(`${ANIO}-01-01`);
         setFechaFin(`${ANIO}-12-31`);
+        setAnioSeleccionado(String(ANIO));
         setBusqueda('');
         setTipo('');
         setMetal('');
@@ -196,7 +212,7 @@ const ReportePedidos = () => {
                     </Link>
                     <div className="ml-3">
                         <h1 className="text-lg font-bold text-gray-800">Resumen de Pedidos y Métricas</h1>
-                        <p className="text-xs text-gray-500">Periodo {ANIO}</p>
+                        <p className="text-xs text-gray-500">Periodo {anioSeleccionado || `${fechaInicio} a ${fechaFin}`}</p>
                     </div>
                 </div>
 
@@ -253,19 +269,30 @@ const ReportePedidos = () => {
 
                 {/* FILTROS */}
                 <div className="w-full flex flex-col lg:flex-row lg:items-center gap-3 bg-white p-3 rounded-lg shadow-sm mb-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <select
+                            aria-label="Año"
+                            value={anioSeleccionado}
+                            onChange={(e) => cambiarAnio(e.target.value)}
+                            className="border-gray-300 rounded-md text-xs py-1.5 px-2 border bg-white font-semibold text-gray-700"
+                        >
+                            {anioSeleccionado === '' && <option value="">Personalizado</option>}
+                            {aniosDisponibles.map((anio) => (
+                                <option key={anio} value={anio}>{anio}</option>
+                            ))}
+                        </select>
                         <span className="text-xs text-gray-500 font-medium">Del</span>
                         <input
                             type="date"
                             value={fechaInicio}
-                            onChange={(e) => setFechaInicio(e.target.value)}
+                            onChange={(e) => { setFechaInicio(e.target.value); setAnioSeleccionado(''); }}
                             className="border-gray-300 rounded-md text-xs py-1.5 px-2 focus:ring-blue-500 focus:border-blue-500 border"
                         />
                         <span className="text-xs text-gray-500 font-medium">Al</span>
                         <input
                             type="date"
                             value={fechaFin}
-                            onChange={(e) => setFechaFin(e.target.value)}
+                            onChange={(e) => { setFechaFin(e.target.value); setAnioSeleccionado(''); }}
                             className="border-gray-300 rounded-md text-xs py-1.5 px-2 focus:ring-blue-500 focus:border-blue-500 border"
                         />
                     </div>

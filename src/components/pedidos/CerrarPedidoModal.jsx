@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import { FaTimesCircle, FaCheckCircle, FaExclamationTriangle, FaSpinner, FaBoxOpen } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { METODOS_PAGO, METODO_PAGO_DEFAULT, TOLERANCIA_SALDO, calcularSaldo, cerrarPedido } from '../../utils/pedidosUtils';
-import { ventasDB } from '../../utils/ventasClient';
 import { getLocalDate, toDateInputValue } from '../../utils/dateUtils';
 
 const CerrarPedidoModal = ({
@@ -31,19 +30,12 @@ const CerrarPedidoModal = ({
             setMetodo(metodoInicial || METODO_PAGO_DEFAULT);
             setFechaComun(fechaInicial || getLocalDate());
 
-            const rows = await Promise.all(pedidos.map(async (p) => {
+            const rows = pedidos.map((p) => {
                 const total = Number(p.precio_total) || 0;
                 const pagado = Number(p.monto_a_cuenta) || 0;
                 const saldoCalculado = calcularSaldo(total, pagado);
                 const saldoMostrado = Number(p.monto_saldo) || 0;
                 const pagosSum = (p.pagos || []).reduce((acc, x) => acc + (Number(x.monto) || 0), 0);
-
-                let ventaExiste = null;
-                try {
-                    ventaExiste = await ventasDB.existeVentaPedido(p.id_pedido);
-                } catch {
-                    ventaExiste = null;
-                }
 
                 let accion = 'cerrar';
                 const discrepancia = Math.abs(saldoMostrado - saldoCalculado) > TOLERANCIA_SALDO;
@@ -57,14 +49,13 @@ const CerrarPedidoModal = ({
                     saldoCalculado,
                     saldoMostrado,
                     pagosSum,
-                    ventaExiste,
                     accion,
                     forzado: false,
                     discrepancia,
                     fecha: toDateInputValue(p.fecha_pedido) || getLocalDate(),
                     avisoPagos: Math.abs(pagosSum - pagado) > TOLERANCIA_SALDO
                 };
-            }));
+            });
 
             if (!cancelado) {
                 setFilas(rows);
@@ -132,9 +123,7 @@ const CerrarPedidoModal = ({
                     id: fila.pedido.id_pedido,
                     cliente: fila.pedido.nombre_cliente,
                     ok: true,
-                    pago: resultado.pago ? Number(resultado.pago.monto) : null,
-                    venta: resultado.ventaRegistrada,
-                    aviso: resultado.ventaError
+                    pago: resultado.pago ? Number(resultado.pago.monto) : null
                 });
             } catch (error) {
                 res.push({
@@ -153,7 +142,6 @@ const CerrarPedidoModal = ({
 
     const okCount = resultados ? resultados.filter(r => r.ok).length : 0;
     const errorCount = resultados ? resultados.filter(r => !r.ok).length : 0;
-    const avisos = resultados ? resultados.filter(r => r.ok && r.aviso) : [];
 
     return (
         <div
@@ -201,17 +189,6 @@ const CerrarPedidoModal = ({
                             </div>
                         </div>
 
-                        {avisos.length > 0 && (
-                            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
-                                <p className="font-bold mb-1 flex items-center gap-1">
-                                    <FaExclamationTriangle size={12} /> Pedidos cerrados con aviso de venta
-                                </p>
-                                {avisos.map(a => (
-                                    <p key={a.id}>#{String(a.id).padStart(4, '0')} {a.cliente}: {a.aviso}</p>
-                                ))}
-                            </div>
-                        )}
-
                         {errorCount > 0 && (
                             <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 space-y-1">
                                 {resultados.filter(r => !r.ok).map(r => (
@@ -232,7 +209,7 @@ const CerrarPedidoModal = ({
                 ) : cargando ? (
                     <div className="p-10 flex flex-col items-center justify-center gap-3 text-gray-500">
                         <FaSpinner className="animate-spin" size={24} />
-                        <p className="text-sm">Verificando pagos y ventas...</p>
+                        <p className="text-sm">Verificando pagos...</p>
                     </div>
                 ) : (
                     <>
@@ -295,7 +272,6 @@ const CerrarPedidoModal = ({
                                         <th className="px-3 py-2 text-right font-semibold text-gray-600 uppercase">Pagado</th>
                                         <th className="px-3 py-2 text-right font-semibold text-gray-600 uppercase">Saldo</th>
                                         <th className="px-3 py-2 text-right font-semibold text-gray-600 uppercase">Pagos</th>
-                                        <th className="px-3 py-2 text-center font-semibold text-gray-600 uppercase">Venta</th>
                                         <th className="px-3 py-2 text-center font-semibold text-gray-600 uppercase">Fecha cierre</th>
                                         <th className="px-3 py-2 text-center font-semibold text-gray-600 uppercase">Acción</th>
                                     </tr>
@@ -331,15 +307,6 @@ const CerrarPedidoModal = ({
                                                     <span title="Los pagos registrados no coinciden con el monto a cuenta" className="ml-1 text-amber-500">
                                                         <FaExclamationTriangle size={10} />
                                                     </span>
-                                                )}
-                                            </td>
-                                            <td className="px-3 py-2 whitespace-nowrap text-center">
-                                                {fila.ventaExiste === true ? (
-                                                    <span className="text-emerald-600 font-bold">Sí</span>
-                                                ) : fila.ventaExiste === false ? (
-                                                    <span className="text-blue-600 font-medium">No (se crea)</span>
-                                                ) : (
-                                                    <span className="text-gray-400">?</span>
                                                 )}
                                             </td>
                                             <td className="px-3 py-2 whitespace-nowrap text-center">
@@ -450,15 +417,6 @@ const CerrarPedidoModal = ({
                                                 className="w-full h-10 bg-white border border-gray-200 rounded-lg px-2 text-xs text-gray-700 disabled:opacity-50"
                                             />
                                         </div>
-                                        <div className="text-right pb-2 shrink-0">
-                                            {fila.ventaExiste === true ? (
-                                                <span className="text-[10px] font-bold text-emerald-600">Venta: Sí</span>
-                                            ) : fila.ventaExiste === false ? (
-                                                <span className="text-[10px] font-medium text-blue-600">Venta: se crea</span>
-                                            ) : (
-                                                <span className="text-[10px] text-gray-400">Venta: ?</span>
-                                            )}
-                                        </div>
                                     </div>
 
                                     {fila.discrepancia && (
@@ -479,7 +437,7 @@ const CerrarPedidoModal = ({
                         <div className="p-3 sm:p-4 border-t border-gray-100 bg-gray-50 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                             <p className="text-[11px] text-gray-500 flex-1">
                                 Los pedidos en <span className="font-bold text-red-600">Revisar</span> no se cerrarán.
-                                La fecha define el mes de la venta y de la entrega.
+                                La fecha define el mes del cierre y de la entrega.
                             </p>
                             <div className="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto">
                                 <button

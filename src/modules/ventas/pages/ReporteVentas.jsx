@@ -1,19 +1,24 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { ventasDB } from '../../../utils/ventasClient';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
-import { FaArrowLeft, FaCalendar, FaChartLine, FaDollarSign, FaFileInvoice, FaFilter, FaBan, FaEye, FaExclamationTriangle, FaImage, FaMoneyBillWave, FaSlidersH, FaTimes } from 'react-icons/fa';
+import { FaArrowLeft, FaChartLine, FaFileInvoice, FaFilter, FaBan, FaEye, FaMoneyBillWave, FaSlidersH, FaTimes } from 'react-icons/fa';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 import Tooltip from '../../../components/ui/Tooltip';
-import html2canvas from 'html2canvas';
 import ModalRegistrarPagoSimple from '../components/ModalRegistrarPagoSimple';
+import NotaVentaModal from '../components/NotaVentaModal';
+import { buildNotaVentaFromVenta } from '../utils/notaVentaUtils';
+
+const ANIO_ACTUAL = new Date().getFullYear();
 
 export default function ReporteVentas() {
     const [ventas, setVentas] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [fechaInicio, setFechaInicio] = useState('2026-01-01');
-    const [fechaFin, setFechaFin] = useState('2026-12-31');
+    const [fechaInicio, setFechaInicio] = useState(`${ANIO_ACTUAL}-01-01`);
+    const [fechaFin, setFechaFin] = useState(`${ANIO_ACTUAL}-12-31`);
+    const [anioSeleccionado, setAnioSeleccionado] = useState(String(ANIO_ACTUAL));
 
     // Estados para modales de gestión
     const [confirmModal, setConfirmModal] = useState({
@@ -35,6 +40,11 @@ export default function ReporteVentas() {
     const [detalleModal, setDetalleModal] = useState({
         isOpen: false,
         venta: null
+    });
+
+    const [notaModal, setNotaModal] = useState({
+        isOpen: false,
+        ventaData: null
     });
 
     // Estado para historial de pagos
@@ -92,6 +102,14 @@ export default function ReporteVentas() {
         }
     };
 
+    // Abrir la nota de venta que se comparte con el cliente
+    const handleVerNota = (venta) => {
+        setNotaModal({
+            isOpen: true,
+            ventaData: buildNotaVentaFromVenta(venta)
+        });
+    };
+
     // Anular venta
     const handleAnular = (venta) => {
         setAnularModal({
@@ -139,68 +157,6 @@ export default function ReporteVentas() {
         }
     };
 
-    // Compartir detalle de venta como imagen
-    const handleCompartir = async () => {
-        try {
-            const modalElement = document.getElementById('detalle-venta-modal');
-            if (!modalElement) return;
-
-            // Capturar el modal como canvas
-            const canvas = await html2canvas(modalElement, {
-                backgroundColor: '#ffffff',
-                scale: 2,
-                logging: false
-            });
-
-            // Convertir a blob
-            canvas.toBlob(async (blob) => {
-                const fileName = `venta_${detalleModal.venta?.codigo_venta}.jpg`;
-
-                // Si el navegador soporta Web Share API
-                if (navigator.share && navigator.canShare) {
-                    const file = new File([blob], fileName, { type: 'image/jpeg' });
-
-                    if (navigator.canShare({ files: [file] })) {
-                        try {
-                            await navigator.share({
-                                files: [file],
-                                title: `Detalle de Venta #${detalleModal.venta?.codigo_venta}`,
-                                text: `Venta #${detalleModal.venta?.codigo_venta} - Total: S/ ${detalleModal.venta?.total}`
-                            });
-                            toast.success('Compartido exitosamente');
-                        } catch (err) {
-                            if (err.name !== 'AbortError') {
-                                console.error('Error al compartir:', err);
-                                descargarImagen(blob, fileName);
-                            }
-                        }
-                    } else {
-                        descargarImagen(blob, fileName);
-                    }
-                } else {
-                    // Fallback: descargar la imagen
-                    descargarImagen(blob, fileName);
-                }
-            }, 'image/jpeg', 0.95);
-        } catch (error) {
-            console.error('Error al generar imagen:', error);
-            toast.error('Error al generar la imagen');
-        }
-    };
-
-    // Función auxiliar para descargar imagen
-    const descargarImagen = (blob, fileName) => {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        toast.success('Imagen descargada');
-    };
-
     // Registrar pago a crédito
     const handleRegistrarPago = (venta) => {
         setPagoModal({
@@ -223,6 +179,26 @@ export default function ReporteVentas() {
         } catch (error) {
             console.error('Error registrando pago:', error);
             toast.error('Error al registrar el pago');
+        }
+    };
+
+    const aniosDisponibles = Array.from(new Set(
+        ventas
+            .map(venta => {
+                if (!venta.fecha_venta) return '';
+                const fecha = new Date(venta.fecha_venta);
+                if (isNaN(fecha.getTime())) return '';
+                return fecha.toLocaleDateString('en-CA', { timeZone: 'America/Lima' }).slice(0, 4);
+            })
+            .filter(Boolean)
+            .concat(String(ANIO_ACTUAL))
+    )).sort((a, b) => b.localeCompare(a));
+
+    const cambiarAnio = (anio) => {
+        setAnioSeleccionado(anio);
+        if (anio) {
+            setFechaInicio(`${anio}-01-01`);
+            setFechaFin(`${anio}-12-31`);
         }
     };
 
@@ -349,7 +325,7 @@ export default function ReporteVentas() {
                     {/* Fila 2: Distribución de fondos (4 columnas) */}
                     <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-gray-100">
                         <div className="p-3 text-center border-b md:border-b-0">
-                            <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-1">Fondo Alquiler</p>
+                            <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-1">Fondo Taller</p>
                             <p className="text-sm font-bold text-amber-600">S/ {stats.fondoAlquiler.toFixed(2)}</p>
                             <p className="text-[9px] text-gray-300 mt-0.5">10% del ingreso</p>
                         </div>
@@ -377,22 +353,37 @@ export default function ReporteVentas() {
                         {/* Columna 1: Campos de fecha */}
                         <div className="space-y-2">
                             <div>
-                                <label className="block text-xs text-gray-600 mb-1">Fecha Inicio</label>
-                                <input
-                                    type="date"
-                                    value={fechaInicio}
-                                    onChange={(e) => setFechaInicio(e.target.value)}
-                                    className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-slate-500 outline-none"
-                                />
+                                <label className="block text-xs text-gray-600 mb-1">Año</label>
+                                <select
+                                    value={anioSeleccionado}
+                                    onChange={(e) => cambiarAnio(e.target.value)}
+                                    className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs bg-white font-semibold text-gray-700 focus:ring-2 focus:ring-slate-500 outline-none"
+                                >
+                                    {anioSeleccionado === '' && <option value="">Personalizado</option>}
+                                    {aniosDisponibles.map((anio) => (
+                                        <option key={anio} value={anio}>{anio}</option>
+                                    ))}
+                                </select>
                             </div>
-                            <div>
-                                <label className="block text-xs text-gray-600 mb-1">Fecha Fin</label>
-                                <input
-                                    type="date"
-                                    value={fechaFin}
-                                    onChange={(e) => setFechaFin(e.target.value)}
-                                    className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-slate-500 outline-none"
-                                />
+                            <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label className="block text-xs text-gray-600 mb-1">Fecha Inicio</label>
+                                    <input
+                                        type="date"
+                                        value={fechaInicio}
+                                        onChange={(e) => { setFechaInicio(e.target.value); setAnioSeleccionado(''); }}
+                                        className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-slate-500 outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs text-gray-600 mb-1">Fecha Fin</label>
+                                    <input
+                                        type="date"
+                                        value={fechaFin}
+                                        onChange={(e) => { setFechaFin(e.target.value); setAnioSeleccionado(''); }}
+                                        className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-slate-500 outline-none"
+                                    />
+                                </div>
                             </div>
                         </div>
 
@@ -415,6 +406,7 @@ export default function ReporteVentas() {
                                 onClick={() => { 
                                     setFechaInicio(''); 
                                     setFechaFin(''); 
+                                    setAnioSeleccionado('');
                                     setFiltrosAvanzados({ tipos: [], metales: [] });
                                 }}
                                 className="flex-1 px-3 py-2 bg-gray-100 text-gray-700 rounded text-xs font-medium hover:bg-gray-200 transition"
@@ -593,6 +585,15 @@ export default function ReporteVentas() {
                                                                 </button>
                                                             </Tooltip>
 
+                                                            <Tooltip text="Nota de venta">
+                                                                <button
+                                                                    onClick={() => handleVerNota(row)}
+                                                                    className="p-1.5 md:p-2 text-slate-600 hover:bg-slate-100 rounded transition-colors"
+                                                                >
+                                                                    <FaFileInvoice size={14} />
+                                                                </button>
+                                                            </Tooltip>
+
                                                             {activeTab === 'VENTAS' && row.estado !== 'ANULADA' && (
                                                                 <Tooltip text="Anular venta">
                                                                     <button
@@ -732,7 +733,7 @@ export default function ReporteVentas() {
                                             <span className="font-medium text-blue-700">S/ {getCostoMateriales(detalleModal.venta).toFixed(2)}</span>
                                         </div>
                                         <div className="flex justify-between">
-                                            <span>Fondo Alquiler (10%):</span>
+                                            <span>Fondo Taller (10%):</span>
                                             <span className="font-medium text-amber-700">S/ {Number(detalleModal.venta.monto_alquiler_retencion || detalleModal.venta.total * 0.10).toFixed(2)}</span>
                                         </div>
                                         <div className="flex justify-between">
@@ -835,11 +836,15 @@ export default function ReporteVentas() {
 
                                     <div className="flex gap-2 mt-4">
                                         <button
-                                            onClick={handleCompartir}
+                                            onClick={() => {
+                                                const ventaDetalle = detalleModal.venta;
+                                                setDetalleModal({ isOpen: false, venta: null });
+                                                handleVerNota(ventaDetalle);
+                                            }}
                                             className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
                                         >
-                                            <FaImage size={14} />
-                                            Compartir
+                                            <FaFileInvoice size={14} />
+                                            Ver nota de venta
                                         </button>
                                         <button
                                             onClick={() => setDetalleModal({ isOpen: false, venta: null })}
@@ -860,6 +865,13 @@ export default function ReporteVentas() {
                     onClose={() => setPagoModal({ isOpen: false, venta: null })}
                     venta={pagoModal.venta}
                     onConfirmar={confirmarPago}
+                />
+
+                {/* Modal Nota de Venta (cliente) */}
+                <NotaVentaModal
+                    isOpen={notaModal.isOpen}
+                    onClose={() => setNotaModal({ isOpen: false, ventaData: null })}
+                    ventaData={notaModal.ventaData}
                 />
 
                 {/* Modal Filtros Avanzados */}

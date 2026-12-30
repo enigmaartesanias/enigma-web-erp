@@ -3,9 +3,9 @@ import { pedidosDB } from '../utils/pedidosNeonClient';
 import { clientesDB } from '../utils/clientesNeonClient';
 import { tiposProductoDB } from '../utils/tiposProductoDB';
 import { materialesDB } from '../utils/materialesNeonClient';
-import { getLocalDate } from '../utils/dateUtils';
+import { getLocalDate, toDateInputValue } from '../utils/dateUtils';
 import { ventasDB } from '../utils/ventasClient';
-import { TOLERANCIA_SALDO, METODOS_PAGO, METODO_PAGO_DEFAULT, calcularSaldo, estadoPago, formatLocalDate, asegurarVentaPedido } from '../utils/pedidosUtils';
+import { TOLERANCIA_SALDO, METODOS_PAGO, METODO_PAGO_DEFAULT, calcularSaldo, estadoPago, formatLocalDate } from '../utils/pedidosUtils';
 import PagoModal from './pedidos/PagoModal';
 import NotaPedido from './pedidos/NotaPedido';
 import CerrarPedidoModal from './pedidos/CerrarPedidoModal';
@@ -87,6 +87,7 @@ const Pedidos = () => {
     const [calculos, setCalculos] = useState({ precio_total_sin_igv: 0, monto_igv: 0, precio_total: 0, monto_saldo: 0, cancelado: false });
 
     const [activeTab, setActiveTab] = useState('pendientes');
+    const [anioFiltro, setAnioFiltro] = useState(String(new Date().getFullYear()));
     const [expandidos, setExpandidos] = useState([]);
     const [menuPedido, setMenuPedido] = useState(null);
     const [tiposDisponibles, setTiposDisponibles] = useState([]);
@@ -127,8 +128,8 @@ const Pedidos = () => {
             .catch(err => console.error("Error al cargar metales:", err));
     }, []);
 
-    // La selección es por pestaña: al cambiar, no arrastrar pedidos de otra vista.
-    useEffect(() => { setSeleccionados([]); setExpandidos([]); }, [activeTab]);
+    // La selección es por pestaña y año: al cambiar, no arrastrar pedidos de otra vista.
+    useEffect(() => { setSeleccionados([]); setExpandidos([]); }, [activeTab, anioFiltro]);
 
     const loadTipos = async () => {
         try {
@@ -551,24 +552,6 @@ const Pedidos = () => {
                 setTimeout(() => setShowSuccessModal(false), 3000);
             }
 
-            // ── Sincronización con Reporte de Ventas ──
-            if (calculos.cancelado) {
-                const resultadoVenta = await asegurarVentaPedido(
-                    {
-                        ...pedidoData,
-                        id_pedido: pedidoId,
-                        nombre_cliente: formData.nombre_cliente,
-                        detalles_pedido: listaProductos
-                    },
-                    { metodo: formData.forma_pago }
-                );
-                if (resultadoVenta.ventaError) {
-                    toast.error('Pedido guardado, pero no se pudo registrar la venta: ' + resultadoVenta.ventaError);
-                } else if (resultadoVenta.ventaRegistrada && editingId) {
-                    toast.success('Venta registrada/actualizada');
-                }
-            }
-
             await fetchPedidos();
             resetForm();
         } catch (error) { toast.error(`Error: ${error.message}`); }
@@ -606,7 +589,17 @@ const Pedidos = () => {
 
     const handleCrearProduccion = async (pedido) => { navigate(`/produccion?pedido=${pedido.id_pedido}`); };
 
-    const filteredPedidos = pedidos.filter(p => {
+    const anioActual = String(new Date().getFullYear());
+    const aniosDisponibles = Array.from(new Set(
+        pedidos
+            .map(p => (toDateInputValue(p.fecha_pedido) || '').slice(0, 4))
+            .filter(Boolean)
+            .concat(anioActual)
+    )).sort((a, b) => b.localeCompare(a));
+
+    const pedidosDelAnio = pedidos.filter(p => (toDateInputValue(p.fecha_pedido) || '').slice(0, 4) === anioFiltro);
+
+    const filteredPedidos = pedidosDelAnio.filter(p => {
         const estadoProd = (p.estado_produccion || 'no_iniciado').trim().toLowerCase();
         const estadoPed = (p.estado_pedido || 'aceptado').trim().toLowerCase();
         if (activeTab === 'pendientes') {
@@ -1069,16 +1062,33 @@ const Pedidos = () => {
                 GRILLA DE PEDIDOS (INTACTA)
             ======================================== */}
             <div className="bg-white shadow-lg rounded-lg p-6 max-w-6xl mx-auto pb-8 md:pb-6">
-                <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4 flex items-center gap-2">
-                    <span>🧾</span>
-                    <span>Gestión de Pedidos</span>
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <h2 className="text-xl md:text-2xl font-bold text-gray-800 flex items-center gap-2">
+                        <span>🧾</span>
+                        <span>Gestión de Pedidos</span>
+                    </h2>
+                    <div className="flex items-center gap-2">
+                        <label htmlFor="anio-pedidos" className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                            Año
+                        </label>
+                        <select
+                            id="anio-pedidos"
+                            value={anioFiltro}
+                            onChange={(e) => setAnioFiltro(e.target.value)}
+                            className="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-gray-700 bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                        >
+                            {aniosDisponibles.map((anio) => (
+                                <option key={anio} value={anio}>{anio}</option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
 
                 {
                     (() => {
                         const counts = {
-                            pendientes: pedidos.filter(p => p.estado_pedido !== 'entregado' && p.estado_pedido !== 'cancelado' && p.estado_produccion !== 'terminado').length,
-                            terminados: pedidos.filter(p => p.estado_produccion === 'terminado' && p.estado_pedido !== 'entregado').length
+                            pendientes: pedidosDelAnio.filter(p => p.estado_pedido !== 'entregado' && p.estado_pedido !== 'cancelado' && p.estado_produccion !== 'terminado').length,
+                            terminados: pedidosDelAnio.filter(p => p.estado_produccion === 'terminado' && p.estado_pedido !== 'entregado').length
                         };
 
                         return (

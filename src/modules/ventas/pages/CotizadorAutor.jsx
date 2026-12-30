@@ -47,7 +47,7 @@ const CotizadorAutor = () => {
 
     // Cálculos Internos de "Hombre Orquesta" (No se muestran al cliente)
     const reposicionMaterial = (formData.costoMateriales * 1.1).toFixed(2); // +10% merma
-    const fondoAlquiler = (formData.precioFinal * 0.10).toFixed(2); // 10% para el activo/tienda
+    const fondoAlquiler = (formData.precioFinal * 0.10).toFixed(2); // 10% para gastos del taller y redes
 
     const captureImage = async () => {
         if (!previewRef.current) return;
@@ -158,7 +158,7 @@ const CotizadorAutor = () => {
                                             <p className="font-bold text-indigo-700 font-mono">S/ {reposicionMaterial}</p>
                                         </div>
                                         <div className="text-[10px]">
-                                            <p className="text-indigo-400">Fondo Alquiler (10%):</p>
+                                            <p className="text-indigo-400">Fondo Taller (10%):</p>
                                             <p className="font-bold text-indigo-700 font-mono">S/ {fondoAlquiler}</p>
                                         </div>
                                     </div>

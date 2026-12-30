@@ -1,25 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useVentas } from '../hooks/useVentas';
 import { ventasDB } from '../../../utils/ventasClient';
-import { cuentasPorCobrarDB } from '../../../utils/cuentasPorCobrarClient';
 import BuscadorProducto from '../components/BuscadorProducto';
 import ItemVenta from '../components/ItemVenta';
 import ResumenVenta from '../components/ResumenVenta';
 import { Toaster, toast } from 'react-hot-toast';
-import { FaArrowLeft, FaHistory, FaShoppingCart } from 'react-icons/fa';
+import { FaArrowLeft, FaShoppingCart } from 'react-icons/fa';
 import QRScanner from '../components/QRScanner';
 import ClienteSelector from '../components/ClienteSelector';
 import ModalCredito from '../components/ModalCredito';
 import NotaVentaModal from '../components/NotaVentaModal';
 import { getLocalDate } from '../../../utils/dateUtils';
+import { buildNotaVentaData, getClienteVentaPayload } from '../utils/notaVentaUtils';
 
 
 const NuevaVenta = () => {
-    const navigate = useNavigate();
     const {
         cart, config, setConfig, totals,
-        loadingProducto, scanProduct, addProductToCart,
+        scanProduct, addProductToCart,
         updateItem, removeFromCart, clearCart
     } = useVentas();
 
@@ -83,10 +82,11 @@ const NuevaVenta = () => {
         try {
             // Calcular costo de reposición de materiales sumando (costo × cantidad) de cada item
             const costoReposicion = cart.reduce((sum, item) => sum + ((item.costo || 0) * item.cantidad), 0);
+            const clienteVenta = getClienteVentaPayload(config.cliente);
 
             const ventaData = {
-                cliente_nombre: config.cliente ? config.cliente.nombre : null,
-                cliente_documento: config.cliente ? config.cliente.documento : null,
+                cliente_nombre: clienteVenta.nombre,
+                cliente_documento: clienteVenta.documento,
                 subtotal: totals.subtotal,
                 descuento_monto: totals.descuento,
                 impuesto_monto: totals.impuesto,
@@ -99,7 +99,6 @@ const NuevaVenta = () => {
                     producto_id: item.id,
                     cantidad: item.cantidad,
                     precio_unitario: item.precio_venta,
-                    descuento_unitario: item.descuento,
                     producto_nombre: item.nombre,
                     producto_codigo: item.codigo
                 }))
@@ -114,26 +113,25 @@ const NuevaVenta = () => {
 
 
             // Abrir modal automáticamente con los datos de la venta
-            setVentaRegistrada({
+            const totalVenta = Number(venta.total) || 0;
+            setVentaRegistrada(buildNotaVentaData({
                 numeroVenta: venta.codigo_venta,
-                fecha: new Date(venta.fecha_venta).toLocaleDateString('es-PE', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric'
-                }),
-                cliente: venta.cliente_nombre || 'Cliente General',
-                productos: cart.map(item => ({
-                    codigo: item.codigo,
-                    nombre: item.nombre,
-                    cantidad: item.cantidad,
-                    precioUnitario: item.precio_venta
-                })),
+                fecha: fechaVenta || venta.fecha_venta,
+                cliente: {
+                    nombre: venta.cliente_nombre || clienteVenta.nombre,
+                    documento: venta.cliente_documento || clienteVenta.documento,
+                    telefono: config.cliente?.telefono || ''
+                },
+                productos: cart,
                 subtotal: venta.subtotal,
                 igv: venta.impuesto_monto || 0,
                 descuento: venta.descuento_monto || 0,
-                total: venta.total,
-                formaPago: venta.forma_pago
-            });
+                total: totalVenta,
+                formaPago: venta.forma_pago || formaPago,
+                esCredito: false,
+                pagado: totalVenta,
+                saldoPendiente: 0
+            }));
             setShowNotaVenta(true);
 
             clearCart();
@@ -158,11 +156,12 @@ const NuevaVenta = () => {
 
             // Calcular costo de reposición de materiales
             const costoReposicion = cart.reduce((sum, item) => sum + ((item.costo || 0) * item.cantidad), 0);
+            const clienteVenta = getClienteVentaPayload(config.cliente);
 
             // 1. Crear venta con campos de crédito
             const ventaData = {
-                cliente_nombre: config.cliente?.nombre || 'Cliente General',
-                cliente_documento: config.cliente?.documento || '',
+                cliente_nombre: clienteVenta.nombre || 'Cliente General',
+                cliente_documento: clienteVenta.documento,
                 subtotal: totals.subtotal,
                 descuento_monto: totals.descuento,
                 impuesto_monto: totals.impuesto,
@@ -179,7 +178,6 @@ const NuevaVenta = () => {
                     producto_id: item.id,
                     cantidad: item.cantidad,
                     precio_unitario: item.precio_venta,
-                    descuento_unitario: item.descuento,
                     producto_nombre: item.nombre,
                     producto_codigo: item.codigo
                 }))
@@ -202,39 +200,28 @@ const NuevaVenta = () => {
                 icon: '💳'
             });
 
-            // Preparar datos para el modal de nota de venta
-            const ventaConDetalles = {
-                ...venta,
-                detalles: cart.map(item => ({
-                    producto_nombre: item.nombre,
-                    producto_codigo: item.codigo,
-                    cantidad: item.cantidad,
-                    precio_unitario: item.precio_venta,
-                    subtotal: item.cantidad * item.precio_venta
-                }))
-            };
-
             // Abrir modal automáticamente con los datos de la venta a crédito
-            setVentaRegistrada({
+            const totalVenta = Number(venta.total) || 0;
+            const saldoPendiente = Math.max(0, totalVenta - adelanto);
+            setVentaRegistrada(buildNotaVentaData({
                 numeroVenta: venta.codigo_venta,
-                fecha: new Date(venta.fecha_venta).toLocaleDateString('es-PE', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric'
-                }),
-                cliente: venta.cliente_nombre || 'Cliente General',
-                productos: cart.map(item => ({
-                    codigo: item.codigo,
-                    nombre: item.nombre,
-                    cantidad: item.cantidad,
-                    precioUnitario: item.precio_venta
-                })),
+                fecha: fechaVenta || venta.fecha_venta,
+                cliente: {
+                    nombre: venta.cliente_nombre || clienteVenta.nombre,
+                    documento: venta.cliente_documento || clienteVenta.documento,
+                    telefono: config.cliente?.telefono || ''
+                },
+                productos: cart,
                 subtotal: venta.subtotal,
                 igv: venta.impuesto_monto || 0,
                 descuento: venta.descuento_monto || 0,
-                total: venta.total,
-                formaPago: venta.forma_pago
-            });
+                total: totalVenta,
+                formaPago: venta.forma_pago || 'Crédito',
+                esCredito: true,
+                pagado: Math.min(adelanto, totalVenta),
+                saldoPendiente,
+                fechaVencimiento: datosCredito.fecha_vencimiento || venta.fecha_vencimiento || ''
+            }));
             setShowNotaVenta(true);
 
             clearCart();
@@ -251,22 +238,20 @@ const NuevaVenta = () => {
             alert("Agregue al menos un producto");
             return;
         }
-        setVentaRegistrada({
-            numeroVenta: 'PREVIEW',
+        setVentaRegistrada(buildNotaVentaData({
             fecha: fechaVenta,
-            cliente: config.cliente, // objeto o string
-            productos: cart.map(item => ({
-                codigo: item.codigo,
-                nombre: item.nombre,
-                cantidad: item.cantidad,
-                precioUnitario: item.precio_venta
-            })),
+            cliente: config.cliente,
+            productos: cart,
             subtotal: totals.subtotal,
             igv: totals.impuesto,
             descuento: totals.descuento,
             total: totals.total,
-            formaPago: formaPago
-        });
+            formaPago,
+            esCredito: formaPago === 'CREDITO',
+            pagado: 0,
+            saldoPendiente: formaPago === 'CREDITO' ? totals.total : 0,
+            esPreview: true
+        }));
         setShowNotaVenta(true);
     };
 

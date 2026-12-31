@@ -9,7 +9,8 @@ import { generateSlug } from '../utils';
 import {
     getWebProductos,
     actualizarEstadoVinculo,
-    asegurarRelacionMaterial
+    asegurarRelacionMaterial,
+    actualizarPrecioErpDesdeWeb
 } from '../utils/webSyncClient';
 import {
     FaArrowLeft,
@@ -303,6 +304,14 @@ const ProductoWebAdmin = () => {
             }
 
             await asegurarRelacionMaterial(piezaId, materialId);
+
+            if (!esNuevo && esVinculado) {
+                // Refleja el precio editado en la web dentro del inventario y ventas del ERP.
+                await actualizarPrecioErpDesdeWeb(selected.id, {
+                    precio: payload.precio,
+                    priceOffer: payload.price_offer
+                });
+            }
 
             if (!esNuevo && esStock && esVinculado) {
                 const qty = Number(form.stock_quantity) || 0;
@@ -615,7 +624,7 @@ const ProductoWebAdmin = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-xs font-medium text-stone-600 mb-1">
-                                            Precio local (S/){requierePrecio && <span className="text-red-400"> *</span>}
+                                            Precio venta (S/){requierePrecio && <span className="text-red-400"> *</span>}
                                         </label>
                                         <input
                                             type="number"

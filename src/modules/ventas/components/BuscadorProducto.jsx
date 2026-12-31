@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { FaSearch, FaBarcode, FaSpinner, FaCamera, FaQrcode } from 'react-icons/fa';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
+import { obtenerPrecioOferta, obtenerPrecioVenta } from '../../../utils/precioVenta';
 
 const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
     const [query, setQuery] = useState('');
@@ -120,7 +121,9 @@ const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
                     </div>
                     {results.map(product => {
                         const stock = Number(product.stock_actual) || 0;
-                        const precio = Number(product.precio) || 0;
+                        const precioRegular = Number(product.precio) || 0;
+                        const precioOferta = obtenerPrecioOferta(product);
+                        const precio = obtenerPrecioVenta(product);
                         const sinPrecio = precio <= 0;
                         const detalle = [product.categoria, product.material].filter(Boolean).join(' · ');
                         return (
@@ -152,6 +155,15 @@ const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
                                         <span className="text-[9px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full leading-none whitespace-nowrap">
                                             ⚠ SIN PRECIO
                                         </span>
+                                    ) : precioOferta > 0 ? (
+                                        <>
+                                            <span className="text-sm font-bold leading-none text-rose-600">
+                                                S/ {precioOferta.toFixed(2)}
+                                            </span>
+                                            <span className="text-[10px] text-gray-400 line-through leading-none">
+                                                S/ {precioRegular.toFixed(2)}
+                                            </span>
+                                        </>
                                     ) : (
                                         <span className="text-sm font-bold leading-none text-gray-800">
                                             S/ {precio.toFixed(2)}

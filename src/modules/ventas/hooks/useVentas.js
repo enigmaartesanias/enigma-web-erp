@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
+import { obtenerPrecioOferta, obtenerPrecioVenta } from '../../../utils/precioVenta';
 import { toast } from 'react-hot-toast';
 
 export const useVentas = () => {
@@ -60,7 +61,7 @@ export const useVentas = () => {
                 return { status: 'no_stock', producto };
             }
 
-            if ((parseFloat(producto.precio) || 0) <= 0) {
+            if (obtenerPrecioVenta(producto) <= 0) {
                 return { status: 'no_price', producto };
             }
 
@@ -83,7 +84,7 @@ export const useVentas = () => {
             return false;
         }
 
-        if ((parseFloat(producto.precio) || 0) <= 0) {
+        if (obtenerPrecioVenta(producto) <= 0) {
             toast.error(`"${producto.nombre}" no tiene precio de venta. Ponle precio en Inventario antes de venderlo.`, { position: 'bottom-center' });
             return false;
         }
@@ -105,7 +106,9 @@ export const useVentas = () => {
                 );
             }
             const precioBase = parseFloat(producto.precio) || 0;
-            const precioAlt = parseFloat(producto.precio_adicional) || null;
+            const precioOferta = obtenerPrecioOferta(producto);
+            const precioAlt = precioOferta > 0 ? precioOferta : null;
+            const precioEfectivo = obtenerPrecioVenta(producto) || precioBase;
 
             let nombreLimpio = producto.nombre;
             if (producto.codigo_usuario && nombreLimpio.includes(producto.codigo_usuario)) {
@@ -119,7 +122,7 @@ export const useVentas = () => {
                 imagen: producto.imagen_url,
                 precio_base: precioBase,
                 precio_alternativo: precioAlt,
-                precio_venta: precioBase,
+                precio_venta: precioEfectivo,
                 cantidad: 1,
                 stockMax: stockActual,
                 categoria: producto.categoria,

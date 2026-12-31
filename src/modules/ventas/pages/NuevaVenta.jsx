@@ -13,6 +13,7 @@ import ModalCredito from '../components/ModalCredito';
 import NotaVentaModal from '../components/NotaVentaModal';
 import { getLocalDate } from '../../../utils/dateUtils';
 import { buildNotaVentaData, getClienteVentaPayload } from '../utils/notaVentaUtils';
+import { obtenerPrecioVenta } from '../../../utils/precioVenta';
 
 
 const NuevaVenta = () => {
@@ -79,7 +80,7 @@ const NuevaVenta = () => {
             toast.error(`"${product.nombre}" no tiene stock disponible`, { position: 'bottom-center' });
             return;
         }
-        if (!(parseFloat(product.precio) > 0)) {
+        if (!(obtenerPrecioVenta(product) > 0)) {
             setProductoSinPrecio(product);
             return;
         }

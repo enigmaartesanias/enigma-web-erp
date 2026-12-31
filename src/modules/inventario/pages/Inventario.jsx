@@ -3,7 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { FaPlus, FaEdit, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp, FaHistory, FaSlidersH, FaArchive, FaGlobe, FaClipboardCheck } from 'react-icons/fa';
-import { getVinculosWeb } from '../../../utils/webSyncClient';
+import { getVinculosWeb, sincronizarProductoPorId } from '../../../utils/webSyncClient';
+import { obtenerPrecioOferta, obtenerPrecioVenta, normalizarOfertaParaGuardar } from '../../../utils/precioVenta';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 import StockIngressModal from '../components/StockIngressModal';
@@ -40,6 +41,7 @@ export default function Inventario() {
     // Edición rápida de precio de venta
     const [precioEditando, setPrecioEditando] = useState(null);
     const [precioInput, setPrecioInput] = useState('');
+    const [precioOfertaInput, setPrecioOfertaInput] = useState('');
     const [guardandoPrecio, setGuardandoPrecio] = useState(false);
 
     useEffect(() => { loadData(); }, []);
@@ -82,10 +84,18 @@ export default function Inventario() {
         setProductoParaWeb(producto);
     };
 
+    const cerrarPrecio = () => {
+        setPrecioEditando(null);
+        setPrecioInput('');
+        setPrecioOfertaInput('');
+    };
+
     const abrirPrecio = (producto) => {
         setPrecioEditando(producto);
         const actual = Number(producto.precio) || 0;
+        const oferta = obtenerPrecioOferta(producto);
         setPrecioInput(actual > 0 ? String(actual) : '');
+        setPrecioOfertaInput(oferta > 0 ? String(oferta) : '');
     };
 
     const guardarPrecio = async () => {
@@ -95,13 +105,29 @@ export default function Inventario() {
             toast.error('El precio de venta debe ser mayor a 0.');
             return;
         }
+        let oferta = null;
+        try {
+            oferta = normalizarOfertaParaGuardar(valor, precioOfertaInput);
+        } catch (error) {
+            toast.error(error.message);
+            return;
+        }
         setGuardandoPrecio(true);
         try {
-            const actualizado = await productosExternosDB.updatePrecio(precioEditando.id, valor);
-            setProductos(prev => prev.map(p => p.id === precioEditando.id ? { ...p, precio: Number(actualizado?.precio ?? valor) } : p));
-            toast.success(`Precio actualizado: S/ ${valor.toFixed(2)}`);
-            setPrecioEditando(null);
-            setPrecioInput('');
+            const actualizado = await productosExternosDB.updatePrecio(precioEditando.id, valor, oferta);
+            const guardado = {
+                precio: Number(actualizado?.precio ?? valor),
+                precio_adicional: actualizado?.precio_adicional ?? oferta,
+            };
+            setProductos(prev => prev.map(p => p.id === precioEditando.id ? { ...p, ...guardado } : p));
+            sincronizarProductoPorId(precioEditando.id).catch(() => {});
+            const enWeb = Boolean(vinculosPorCodigo[String(precioEditando.codigo_usuario || '').trim().toUpperCase()]);
+            toast.success(
+                enWeb
+                    ? `Precio actualizado y sincronizado con la web: S/ ${obtenerPrecioVenta(guardado).toFixed(2)}`
+                    : `Precio actualizado: S/ ${obtenerPrecioVenta(guardado).toFixed(2)}`
+            );
+            cerrarPrecio();
         } catch (error) {
             console.error(error);
             toast.error('No se pudo guardar el precio: ' + (error.message || 'error'));
@@ -180,7 +206,7 @@ export default function Inventario() {
     const resumen = filteredProductos.reduce((acc, p) => {
         const stock = Number(p.stock_actual) || 0;
         const costo = Number(p.costo) || 0;
-        const precio = Number(p.precio) || 0;
+        const precio = obtenerPrecioVenta(p);
         acc.productos += 1;
         acc.unidades += stock;
         acc.totalCosto += stock * costo;
@@ -194,7 +220,7 @@ export default function Inventario() {
         (Number(p.costo) || 0) === 0
     ).length;
 
-    const sinPrecio = filteredProductos.filter(p => !(Number(p.precio) > 0)).length;
+    const sinPrecio = filteredProductos.filter(p => !(obtenerPrecioVenta(p) > 0)).length;
 
     const fmt = (n) => `S/ ${Number(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -384,7 +410,9 @@ export default function Inventario() {
                             {sortedProductos.map(p => {
                                 const stock = Number(p.stock_actual) || 0;
                                 const costo = Number(p.costo) || 0;
-                                const precio = Number(p.precio) || 0;
+                                const precioRegular = Number(p.precio) || 0;
+                                const precioOferta = obtenerPrecioOferta(p);
+                                const precio = obtenerPrecioVenta(p);
                                 const esFabricadoSinCosto =
                                     (p.origen === 'PRODUCCION' || p.origen === 'INV_TALLER') && costo === 0;
                                 const estadoWeb = getEstadoWeb(p);
@@ -440,10 +468,22 @@ export default function Inventario() {
                                             {precio > 0 ? (
                                                 <button
                                                     onClick={() => abrirPrecio(p)}
-                                                    className="text-gray-600 hover:text-blue-600 underline decoration-dotted underline-offset-2 transition"
-                                                    title="Editar precio de venta"
+                                                    className="inline-flex flex-col items-end gap-0.5 text-right hover:text-blue-600 transition group"
+                                                    title="Editar precio de venta y oferta"
                                                 >
-                                                    {fmt(precio)}
+                                                    {precioOferta > 0 ? (
+                                                        <>
+                                                            <span className="flex items-center gap-1 font-bold text-rose-600">
+                                                                {fmt(precioOferta)}
+                                                                <span className="text-[8px] font-bold uppercase bg-rose-50 border border-rose-200 text-rose-600 px-1 py-0.5 rounded leading-none">Oferta</span>
+                                                            </span>
+                                                            <span className="text-[10px] text-gray-400 line-through">{fmt(precioRegular)}</span>
+                                                        </>
+                                                    ) : (
+                                                        <span className="text-gray-600 group-hover:text-blue-600 underline decoration-dotted underline-offset-2">
+                                                            {fmt(precio)}
+                                                        </span>
+                                                    )}
                                                 </button>
                                             ) : (
                                                 <button
@@ -599,7 +639,7 @@ export default function Inventario() {
             {precioEditando && (
                 <div
                     className="fixed inset-0 z-[140] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-                    onClick={() => { if (!guardandoPrecio) { setPrecioEditando(null); setPrecioInput(''); } }}
+                    onClick={() => { if (!guardandoPrecio) cerrarPrecio(); }}
                 >
                     <div
                         className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
@@ -612,7 +652,7 @@ export default function Inventario() {
                                 <p className="text-[10px] text-gray-400 font-mono">{precioEditando.codigo_usuario}</p>
                             </div>
                             <button
-                                onClick={() => { setPrecioEditando(null); setPrecioInput(''); }}
+                                onClick={cerrarPrecio}
                                 className="p-1.5 -mr-1.5 text-gray-400 hover:text-gray-600"
                                 aria-label="Cerrar"
                                 disabled={guardandoPrecio}
@@ -623,7 +663,7 @@ export default function Inventario() {
                         <div className="p-4 space-y-3">
                             <div>
                                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                                    Precio por unidad (S/) *
+                                    Precio venta regular (S/) *
                                 </label>
                                 <div className="relative">
                                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
@@ -636,18 +676,45 @@ export default function Inventario() {
                                         value={precioInput}
                                         onChange={(e) => setPrecioInput(e.target.value)}
                                         onKeyDown={(e) => { if (e.key === 'Enter') guardarPrecio(); }}
-                                        placeholder="Ej: 90"
+                                        placeholder="Ej: 100"
                                         className="w-full pl-8 pr-3 py-2.5 border border-gray-300 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    Precio oferta (S/) <span className="font-normal normal-case text-gray-400">opcional</span>
+                                </label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
+                                    <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="1"
+                                        value={precioOfertaInput}
+                                        onChange={(e) => setPrecioOfertaInput(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') guardarPrecio(); }}
+                                        placeholder="Sin oferta"
+                                        className="w-full pl-8 pr-3 py-2.5 border border-gray-300 rounded-xl text-sm font-bold text-rose-600 outline-none focus:ring-2 focus:ring-rose-400 focus:border-transparent"
+                                    />
+                                </div>
                                 <p className="mt-1 text-[10px] text-gray-400">
-                                    Escribe el precio final de venta. Se guardará en el inventario.
+                                    Si lo defines, debe ser menor al precio regular. La web y ventas lo usan como precio de oferta (regular tachado).
                                 </p>
                             </div>
+                            {(() => {
+                                const enWeb = Boolean(vinculosPorCodigo[String(precioEditando.codigo_usuario || '').trim().toUpperCase()]);
+                                return enWeb ? (
+                                    <p className="text-[10px] text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-2.5 py-1.5">
+                                        Pieza vinculada a la web: el cambio se guarda en el inventario y se refleja en la web.
+                                    </p>
+                                ) : null;
+                            })()}
                             <div className="flex gap-2">
                                 <button
                                     type="button"
-                                    onClick={() => { setPrecioEditando(null); setPrecioInput(''); }}
+                                    onClick={cerrarPrecio}
                                     disabled={guardandoPrecio}
                                     className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-bold hover:bg-gray-50 disabled:opacity-50"
                                 >

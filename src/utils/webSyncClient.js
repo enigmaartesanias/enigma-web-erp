@@ -10,6 +10,7 @@
 import { neon } from '@neondatabase/serverless';
 import { supabase } from '../supabaseClient';
 import { productosExternosDB } from './productosExternosNeonClient';
+import { obtenerPrecioOferta } from './precioVenta';
 
 const sql = neon(import.meta.env.VITE_DATABASE_URL);
 
@@ -219,9 +220,36 @@ export async function getWebPorCodigo(codigo) {
   };
 }
 
+// Actualiza en el ERP el precio editado en "Productos Web" para piezas vinculadas.
+export async function actualizarPrecioErpDesdeWeb(webId, { precio, priceOffer } = {}) {
+  try {
+    const [link] = await sql`
+      SELECT codigo_usuario
+      FROM web_producto_vinculo
+      WHERE web_id = ${webId}
+      LIMIT 1
+    `;
+    if (!link) return { skipped: true };
+
+    const regular = Number(precio) || 0;
+    const oferta = obtenerPrecioOferta({ precio: regular, precio_adicional: priceOffer }) || null;
+    const [producto] = await sql`
+      UPDATE productos_externos
+      SET precio = ${regular},
+          precio_adicional = ${oferta}
+      WHERE UPPER(codigo_usuario) = UPPER(${link.codigo_usuario})
+      RETURNING *
+    `;
+    return producto || { skipped: true };
+  } catch (error) {
+    console.warn('No se pudo actualizar el precio en el ERP desde la web:', error.message);
+    return { error: error.message };
+  }
+}
+
 // ── Publicación explícita (Fase 5) ─────────────────────────
-// Crea el borrador en la web o actualiza solo la cantidad si ya existe.
-// Nunca toca título, material, fotos, precio ni estado editados en la web.
+// Crea el borrador en la web o actualiza cantidad y precio si ya existe.
+// Nunca toca título, material, fotos ni estado editados en la web.
 export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {}) {
   const codigo = producto?.codigo_usuario;
   if (!codigo) throw new Error('La pieza no tiene código de inventario.');
@@ -238,11 +266,19 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
     if (getError) throw getError;
 
     if (webRow) {
-      // Actualización: solo cantidad y tipo. El título, material, categoría,
-      // fotos, precio y estado se administran en la web ("Productos Web").
+      // Actualización: cantidad, tipo y precio del ERP. El título, material,
+      // categoría, fotos y estado se administran en la web ("Productos Web").
+      const precioRegular = Number(producto.precio) || 0;
+      const precioOferta = obtenerPrecioOferta(producto) || null;
+      const cambios = { stock_quantity: qty, is_ready_to_ship: true };
+      if (precioRegular > 0) {
+        cambios.precio = precioRegular;
+        cambios.precio_local = precioRegular;
+        cambios.price_offer = precioOferta;
+      }
       const { data, error } = await supabase
         .from('productos')
-        .update({ stock_quantity: qty, is_ready_to_ship: true })
+        .update(cambios)
         .eq('id', link.web_id)
         .select()
         .single();
@@ -274,10 +310,16 @@ export async function enviarProductoAWeb(producto, { estado = 'borrador' } = {})
     throw new Error('No se encontró una categoría web para la pieza. Revisa las categorías de Supabase.');
   }
 
+  const precioRegularNuevo = Number(producto.precio) || 0;
   const nuevoProducto = {
     titulo: producto.nombre,
     stock_quantity: qty,
     is_ready_to_ship: true,
+    ...(precioRegularNuevo > 0 ? {
+      precio: precioRegularNuevo,
+      precio_local: precioRegularNuevo,
+      price_offer: obtenerPrecioOferta(producto) || null,
+    } : {}),
     ...(producto.material ? { material: normaliza(producto.material) } : {}),
     categoria_id: categoriaId,
     slug: `${slugify(producto.nombre)}-${Date.now()}`,
@@ -337,11 +379,11 @@ async function encolar(codigo, error) {
   }
 }
 
-// Actualiza cantidad/estado de una pieza ya publicada.
+// Actualiza cantidad, estado y precio de una pieza ya publicada.
 // No crea publicaciones: eso solo ocurre desde "Enviar a la web".
 export async function sincronizarStockPorCodigo(codigo) {
   const [producto] = await sql`
-    SELECT codigo_usuario, stock_actual
+    SELECT codigo_usuario, stock_actual, precio, precio_adicional
     FROM productos_externos
     WHERE codigo_usuario = ${codigo}
     LIMIT 1
@@ -364,14 +406,22 @@ export async function sincronizarStockPorCodigo(codigo) {
   const estabaOculta = link.estado_publicacion === 'borrador' || webRow.activo === false;
   const estado = estabaOculta ? 'borrador' : (qty > 0 ? 'publicado' : 'agotado');
 
+  const cambios = {
+    stock_quantity: qty,
+    // Sigue siendo stock aunque esté agotado; solo cambia la disponibilidad.
+    is_ready_to_ship: true,
+    activo: !estabaOculta,
+  };
+  const precioRegular = Number(producto.precio) || 0;
+  if (precioRegular > 0) {
+    cambios.precio = precioRegular;
+    cambios.precio_local = precioRegular;
+    cambios.price_offer = obtenerPrecioOferta(producto) || null;
+  }
+
   const { error } = await supabase
     .from('productos')
-    .update({
-      stock_quantity: qty,
-      // Sigue siendo stock aunque esté agotado; solo cambia la disponibilidad.
-      is_ready_to_ship: true,
-      activo: !estabaOculta,
-    })
+    .update(cambios)
     .eq('id', link.web_id);
   if (error) throw error;
 

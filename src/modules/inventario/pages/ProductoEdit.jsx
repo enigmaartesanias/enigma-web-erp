@@ -4,6 +4,7 @@ import { productosExternosDB } from '../../../utils/productosExternosNeonClient'
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { tiposProductoDB } from '../../../utils/tiposProductoDB';
 import { sincronizarProductoPorId } from '../../../utils/webSyncClient';
+import { normalizarOfertaParaGuardar } from '../../../utils/precioVenta';
 import QRCode from 'react-qr-code';
 import { FaSave, FaTimes, FaQrcode } from 'react-icons/fa';
 
@@ -138,6 +139,13 @@ const ProductoEdit = () => {
             alert('Costo y precio deben ser números iguales o mayores a 0.');
             return;
         }
+        let precioOferta = null;
+        try {
+            precioOferta = normalizarOfertaParaGuardar(precio, formData.precio_adicional);
+        } catch (error) {
+            alert(error.message);
+            return;
+        }
 
         try {
             setLoading(true);
@@ -146,14 +154,14 @@ const ProductoEdit = () => {
                 ...formData,
                 costo: parseFloat(formData.costo),
                 precio: parseFloat(formData.precio),
-                precio_adicional: formData.precio_adicional ? parseFloat(formData.precio_adicional) : null,
+                precio_adicional: precioOferta,
                 imagen_url: null, // REGLA DE ORO: siempre null en inventario
                 material: formData.material,
                 lote: formData.lote || null
             };
 
             await productosExternosDB.update(id, productData);
-            // Refleja la cantidad en la web si la pieza está publicada.
+            // Refleja cantidad y precio en la web si la pieza está publicada.
             sincronizarProductoPorId(id).catch(() => {});
 
             alert('Producto actualizado correctamente');
@@ -385,15 +393,18 @@ const ProductoEdit = () => {
                     </div>
                     
                     <div className="mt-4 pt-4 border-t border-gray-50">
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Precio Miembro / Liq. (S/)</label>
+                        <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Precio Oferta (S/) <span className="normal-case font-normal">opcional</span></label>
                         <input
                             type="number"
                             name="precio_adicional"
                             value={formData.precio_adicional}
                             onChange={handleChange}
-                            placeholder="0.00"
+                            placeholder="Sin oferta"
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:ring-blue-500 outline-none"
                         />
+                        <p className="text-[9px] text-gray-400 mt-1 leading-tight">
+                            Debe ser menor al precio de venta. La web muestra este precio como oferta y ventas lo usa por defecto.
+                        </p>
                     </div>
 
                 </div>

@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { normalizarOfertaParaGuardar } from './precioVenta';
 
 const sql = neon(import.meta.env.VITE_DATABASE_URL);
 
@@ -26,6 +27,9 @@ const mapProducto = (p) => {
     stock_actual: Number(p.stock_actual) || 0,
     costo: Number(p.costo) || 0,
     precio: Number(p.precio) || 0,
+    precio_adicional: p.precio_adicional === null || p.precio_adicional === undefined
+      ? null
+      : Number(p.precio_adicional) || null,
   };
 };
 
@@ -412,14 +416,16 @@ export const productosExternosDB = {
   },
 
   // ── Edición / baja ──────────────────────────────────────────
-  async updatePrecio(id, precio) {
+  async updatePrecio(id, precio, precioOferta = null) {
     const valor = Number(precio);
     if (!Number.isFinite(valor) || valor <= 0) {
       throw new Error('El precio de venta debe ser mayor a 0.');
     }
+    const oferta = normalizarOfertaParaGuardar(valor, precioOferta);
     const [producto] = await sql`
       UPDATE productos_externos
-      SET precio = ${valor}
+      SET precio = ${valor},
+          precio_adicional = ${oferta}
       WHERE id = ${id}
       RETURNING *
     `;
@@ -427,6 +433,8 @@ export const productosExternosDB = {
   },
 
   async update(id, data) {
+    const precioRegular = Number(data.precio) || 0;
+    const oferta = normalizarOfertaParaGuardar(precioRegular, data.precio_adicional);
     const [producto] = await sql`
       UPDATE productos_externos SET
         codigo_usuario = ${data.codigo_usuario},
@@ -434,9 +442,9 @@ export const productosExternosDB = {
         categoria = ${data.categoria},
         material = ${data.material || ''},
         costo = ${Number(data.costo) || 0},
-        precio = ${Number(data.precio) || 0},
+        precio = ${precioRegular},
         descripcion = ${data.descripcion || ''},
-        precio_adicional = ${data.precio_adicional || null},
+        precio_adicional = ${oferta},
         lote = ${data.lote || null},
         imagen_url = NULL
       WHERE id = ${id}

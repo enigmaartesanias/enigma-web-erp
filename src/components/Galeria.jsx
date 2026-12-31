@@ -62,6 +62,31 @@ const MATERIAL_CARDS = [
 // Texto de la fila que invita a abrir el menú (tarjeta cerrada)
 const OPEN_LABEL = "Ver toda la colección";
 
+const css = `
+.gal-section{width:100%;padding:48px 0 52px;background:#F6F1E9;font-family:'Inter',sans-serif;scroll-margin-top:72px;}
+.gal-wrap{max-width:1120px;margin:0 auto;padding:0 20px;}
+.gal-head{text-align:center;margin-bottom:26px;}
+.gal-heading{margin:0;font-family:'Cormorant Garamond',serif;font-size:clamp(31px,7.2vw,40px);font-weight:400;line-height:1.12;letter-spacing:.012em;color:#241C16;}
+.gal-rule{display:block;width:40px;height:1px;background:#A8844C;opacity:.7;margin:13px auto 0;}
+.gal-grid{display:flex;flex-direction:column;gap:22px;}
+.gal-card{display:flex;flex-direction:column;width:100%;min-width:0;padding:17px;background:#FAF8F4;border:1px solid #E3DACB;border-radius:1px;transition:border-color .25s ease;box-shadow:none;}
+.gal-card.is-open{border-color:rgba(168,132,76,.62);}
+.gal-image{position:relative;width:100%;height:220px;overflow:hidden;border-radius:1px;cursor:pointer;background:#EFEAE2;}
+.gal-card:focus-within{outline:none;}
+
+@media (min-width:768px){
+  .gal-section{padding:68px 0 76px;}
+  .gal-wrap{padding:0 32px;}
+  .gal-head{margin-bottom:32px;}
+  .gal-grid{flex-direction:row;justify-content:center;align-items:flex-start;gap:24px;}
+  .gal-card{flex:1 1 0;max-width:360px;padding:20px;transition:border-color .25s ease,transform .25s ease;}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .gal-card{transition:none;}
+}
+`;
+
 // ==========================================
 // 2. OVERLAY DE IMAGEN UNIFORME (reutilizable)
 // ==========================================
@@ -113,9 +138,9 @@ const CardTitle = ({ title, onToggle }) => (
         <p style={{
             fontFamily: "'Cormorant Garamond', serif",
             fontSize: '24px',
-            fontWeight: '400',
-            color: '#1a1008',
-            letterSpacing: '0.02em',
+            fontWeight: '500',
+            color: '#241C16',
+            letterSpacing: '0.015em',
             lineHeight: 1.15,
             margin: 0,
         }}>
@@ -142,16 +167,16 @@ const CategoryList = ({ categories, materialCapitalized, allRoute, allLabel }) =
                     padding: '8px 2px',
                     borderBottom: idx === categories.length - 1 ? 'none' : '0.5px solid rgba(237,233,228,0.7)',
                     fontFamily: "'Cormorant Garamond', serif",
-                    fontSize: '22px',
+                    fontSize: '21px',
                     fontWeight: '500',
                     lineHeight: '1.3',
-                    letterSpacing: '0.02em',
-                    color: '#2a2018',
+                    letterSpacing: '0.01em',
+                    color: '#241C16',
                     textDecoration: 'none',
                     transition: 'color 0.18s ease, transform 0.18s ease',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.color = '#c8964a'; e.currentTarget.style.transform = 'translateX(4px)'; }}
-                onMouseLeave={e => { e.currentTarget.style.color = '#2a2018'; e.currentTarget.style.transform = 'translateX(0)'; }}
+                onMouseEnter={e => { e.currentTarget.style.color = '#8F6D39'; e.currentTarget.style.transform = 'translateX(4px)'; }}
+                onMouseLeave={e => { e.currentTarget.style.color = '#241C16'; e.currentTarget.style.transform = 'translateX(0)'; }}
             >
                 <span>{cat.name}</span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -160,7 +185,7 @@ const CategoryList = ({ categories, materialCapitalized, allRoute, allLabel }) =
                             display: 'inline-block',
                             width: '6px',
                             height: '6px',
-                            background: '#c8964a',
+                            background: '#A8844C',
                             borderRadius: '50%',
                             flexShrink: 0,
                         }} />
@@ -182,14 +207,14 @@ const CategoryList = ({ categories, materialCapitalized, allRoute, allLabel }) =
                     borderTop: '0.5px solid rgba(237,233,228,0.7)',
                     fontFamily: "'Inter', sans-serif",
                     fontSize: '10px',
-                    fontWeight: '600',
+                    fontWeight: '500',
                     letterSpacing: '0.16em',
                     textTransform: 'uppercase',
-                    color: '#b07d35',
+                    color: '#8F6D39',
                     textDecoration: 'none',
                 }}
-                onMouseEnter={e => e.currentTarget.style.color = '#c8964a'}
-                onMouseLeave={e => e.currentTarget.style.color = '#b07d35'}
+                onMouseEnter={e => e.currentTarget.style.color = '#A8844C'}
+                onMouseLeave={e => e.currentTarget.style.color = '#8F6D39'}
             >
                 {allLabel} &nbsp;→
             </Link>
@@ -282,7 +307,7 @@ const AccordionCard = ({ card, open, onToggle }) => {
                                 justifyContent: 'center',
                                 pointerEvents: 'none',
                             }}>
-                                <span style={{ color: '#f5f1ec', fontSize: '13px', fontWeight: 'bold', lineHeight: 1 }}>‹</span>
+                                <span style={{ color: '#f5f1ec', fontSize: '14px', fontWeight: 'normal', lineHeight: 1 }}>›</span>
                             </div>
                         )}
                     </div>
@@ -328,7 +353,7 @@ const AccordionCard = ({ card, open, onToggle }) => {
                                         color: '#8a7f73',
                                         transition: 'color 0.18s ease',
                                     }}
-                                    onMouseEnter={e => e.currentTarget.style.color = '#c8964a'}
+                                    onMouseEnter={e => e.currentTarget.style.color = '#8F6D39'}
                                     onMouseLeave={e => e.currentTarget.style.color = '#8a7f73'}
                                 >
                                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true">
@@ -367,10 +392,10 @@ const AccordionCard = ({ card, open, onToggle }) => {
                                     style={{
                                         fontFamily: "'Inter', sans-serif",
                                         fontSize: '10px',
-                                        fontWeight: '600',
-                                        letterSpacing: '0.1em',
+                                        fontWeight: '500',
+                                        letterSpacing: '0.12em',
                                         textTransform: 'uppercase',
-                                        color: '#b07d35',
+                                        color: '#8F6D39',
                                         textDecoration: 'none',
                                         whiteSpace: 'nowrap',
                                     }}
@@ -397,15 +422,15 @@ const AccordionCard = ({ card, open, onToggle }) => {
                     >
                         <span style={{
                             fontFamily: "'Inter', sans-serif",
-                            fontSize: '12px',
-                            fontWeight: '600',
-                            letterSpacing: '0.14em',
+                            fontSize: '10.5px',
+                            fontWeight: '500',
+                            letterSpacing: '0.15em',
                             textTransform: 'uppercase',
-                            color: '#b07d35',
+                            color: '#8F6D39',
                         }}>
                             {OPEN_LABEL}
                         </span>
-                        <span style={{ color: '#b07d35', fontSize: '11px', lineHeight: 1, fontWeight: 'bold' }}>‹</span>
+                        <span style={{ color: '#8F6D39', fontSize: '13px', lineHeight: 1, fontWeight: 'normal' }}>→</span>
                     </div>
                 )}
             </div>
@@ -424,8 +449,7 @@ const AccordionCard = ({ card, open, onToggle }) => {
 
             {/* Imagen */}
             <div
-                className="relative w-full rounded-xl overflow-hidden cursor-pointer shadow-sm"
-                style={{ height: '220px' }}
+                className="gal-image"
                 onClick={onToggle}
             >
                 <CollageThumb src={image} alt={title} />
@@ -445,16 +469,16 @@ const AccordionCard = ({ card, open, onToggle }) => {
             >
                 <span style={{
                     fontFamily: "'Inter', sans-serif",
-                    fontSize: '10px',
-                    fontWeight: '600',
-                    letterSpacing: '0.14em',
+                    fontSize: '10.5px',
+                    fontWeight: '500',
+                    letterSpacing: '0.15em',
                     textTransform: 'uppercase',
-                    color: '#b07d35',
+                    color: '#8F6D39',
                 }}>
                     {OPEN_LABEL}
                 </span>
                 <span style={{
-                    color: '#b07d35',
+                    color: '#8F6D39',
                     fontSize: '11px',
                     lineHeight: 1,
                     fontWeight: 'bold',
@@ -503,42 +527,24 @@ const Galeria = () => {
 
     return (
         // Zona marfil/taller — resalta las galerías fotográficas de colecciones de materiales
-        <section className="pt-10 pb-10 lg:py-10 bg-[#fdfbf7] font-sans">
-            <div className="container mx-auto px-3">
+        <section id="colecciones" className="gal-section">
+            <style>{css}</style>
+            <div className="gal-wrap">
 
                 {/* Encabezado de sección (se eliminó "MATERIALES") */}
-                <div className="text-center mb-5">
-                    <h2 style={{
-                        fontFamily: "'Cormorant Garamond', serif",
-                        fontSize: 'clamp(34px, 4.5vw, 34px)',
-                        fontWeight: '300',
-                        color: '#2a2018',
-                        letterSpacing: '0.04em',
-                        margin: '0 0 8px',
-                    }}>
-                        Colecciones Artesanales
-                    </h2>
-                    <div style={{
-                        width: '30px',
-                        height: '0.5px',
-                        background: '#c8964a',
-                        opacity: 0.6,
-                        margin: '0 auto',
-                    }} />
+                <div className="gal-head">
+                    <h2 className="gal-heading">Colecciones Artesanales</h2>
+                    <span className="gal-rule" aria-hidden="true" />
                 </div>
 
                 {/* Grid de tarjetas con espaciado compacto */}
-                <div className="flex flex-col lg:flex-row lg:justify-between lg:gap-6">
+                <div className="gal-grid">
                     {MATERIAL_CARDS.map((card) => {
                         const isCardOpen = activeKey === card.key;
                         return (
                             <div
                                 key={card.key}
-                                // mb-8 solo si la tarjeta está abierta para aislarla del bloque inferior
-                                className={`flex flex-col bg-white p-3 rounded-xl shadow-md border border-stone-200/40 transition-all duration-300 w-full lg:w-[32%] ${isCardOpen
-                                    ? 'mb-8 ring-1 ring-amber-500/20 shadow-xl'
-                                    : 'mb-6 lg:mb-0'
-                                    }`}
+                                className={`gal-card${isCardOpen ? ' is-open' : ''}`}
                             >
                                 <AccordionCard
                                     card={card}

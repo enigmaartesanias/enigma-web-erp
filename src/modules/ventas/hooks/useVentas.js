@@ -43,77 +43,90 @@ export const useVentas = () => {
         });
     }, [cart, config]);
 
-    // Buscar y agregar producto por código
+    // Buscar y agregar producto por código.
+    // Devuelve { status, producto }: 'added' | 'no_price' | 'no_stock' | 'not_found' | 'error'
     const scanProduct = async (codigo) => {
-        if (!codigo) return false;
+        if (!codigo) return { status: 'not_found', producto: null };
 
         try {
             setLoadingProducto(true);
             const producto = await productosExternosDB.getByCodigoConsolidated(codigo);
 
-            if (producto) {
-                addProductToCart(producto);
-                return true;
-            } else {
-                return false; // No encontrado
+            if (!producto) return { status: 'not_found', producto: null };
+
+            const stockActual = parseInt(producto.stock_actual) || 0;
+            if (stockActual <= 0) {
+                toast.error(`"${producto.nombre}" no tiene stock disponible`, { position: 'bottom-center' });
+                return { status: 'no_stock', producto };
             }
+
+            if ((parseFloat(producto.precio) || 0) <= 0) {
+                return { status: 'no_price', producto };
+            }
+
+            const agregado = addProductToCart(producto);
+            return { status: agregado ? 'added' : 'error', producto };
         } catch (error) {
             console.error("Error buscando producto:", error);
-            return false;
+            return { status: 'error', producto: null };
         } finally {
             setLoadingProducto(false);
         }
     };
 
+    // Devuelve true solo si el producto realmente se agregó al carrito.
     const addProductToCart = (producto) => {
         const stockActual = parseInt(producto.stock_actual) || 0;
-        
+
         if (stockActual <= 0) {
             toast.error(`"${producto.nombre}" no tiene stock disponible`, { position: 'bottom-center' });
-            return;
+            return false;
         }
 
         if ((parseFloat(producto.precio) || 0) <= 0) {
-            toast.error(`"${producto.nombre}" no tiene precio. Fíjalo en Inventario antes de venderlo.`, { position: 'bottom-center' });
-            return;
+            toast.error(`"${producto.nombre}" no tiene precio de venta. Ponle precio en Inventario antes de venderlo.`, { position: 'bottom-center' });
+            return false;
+        }
+
+        const existing = cart.find(item => item.id === producto.id);
+        if (existing && existing.cantidad + 1 > stockActual) {
+            toast.error(`Stock máximo alcanzado (${stockActual} unid.)`, { position: 'bottom-center' });
+            return false;
         }
 
         setCart(prev => {
-            const existing = prev.find(item => item.id === producto.id);
-            if (existing) {
-                if (existing.cantidad + 1 > stockActual) {
-                    toast.error(`Stock máximo alcanzado (${stockActual} unid.)`, { position: 'bottom-center' });
-                    return prev;
-                }
+            const actual = prev.find(item => item.id === producto.id);
+            if (actual) {
+                if (actual.cantidad + 1 > stockActual) return prev;
                 return prev.map(item =>
                     item.id === producto.id
                         ? { ...item, cantidad: item.cantidad + 1 }
                         : item
                 );
-            } else {
-                const precioBase = parseFloat(producto.precio) || 0;
-                const precioAlt = parseFloat(producto.precio_adicional) || null;
-
-                let nombreLimpio = producto.nombre;
-                if (producto.codigo_usuario && nombreLimpio.includes(producto.codigo_usuario)) {
-                    nombreLimpio = nombreLimpio.replace(`- ${producto.codigo_usuario}`, '').replace(producto.codigo_usuario, '').trim();
-                }
-
-                return [...prev, {
-                    id: producto.id,
-                    codigo: producto.codigo_usuario,
-                    nombre: nombreLimpio,
-                    imagen: producto.imagen_url,
-                    precio_base: precioBase,
-                    precio_alternativo: precioAlt,
-                    precio_venta: precioBase,
-                    cantidad: 1,
-                    stockMax: stockActual,
-                    categoria: producto.categoria,
-                    costo: parseFloat(producto.costo) || 0
-                }];
             }
+            const precioBase = parseFloat(producto.precio) || 0;
+            const precioAlt = parseFloat(producto.precio_adicional) || null;
+
+            let nombreLimpio = producto.nombre;
+            if (producto.codigo_usuario && nombreLimpio.includes(producto.codigo_usuario)) {
+                nombreLimpio = nombreLimpio.replace(`- ${producto.codigo_usuario}`, '').replace(producto.codigo_usuario, '').trim();
+            }
+
+            return [...prev, {
+                id: producto.id,
+                codigo: producto.codigo_usuario,
+                nombre: nombreLimpio,
+                imagen: producto.imagen_url,
+                precio_base: precioBase,
+                precio_alternativo: precioAlt,
+                precio_venta: precioBase,
+                cantidad: 1,
+                stockMax: stockActual,
+                categoria: producto.categoria,
+                costo: parseFloat(producto.costo) || 0
+            }];
         });
+        return true;
     };
 
     const updateItem = (productId, changes) => {

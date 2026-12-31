@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { esStockInmediato } from '../utils/webPublic';
+import { esStockInmediato, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
 
 const cssPage = `
@@ -43,10 +43,11 @@ const StockPage = () => {
 
     useEffect(() => {
         document.title = 'Piezas en Stock Inmediato - Enigma Joyería Artesanal';
+        let activo = true;
 
-        const fetchStockProducts = async () => {
+        const fetchStockProducts = async (mostrarCarga = true) => {
             try {
-                setLoading(true);
+                if (mostrarCarga) setLoading(true);
                 setError(null);
 
                 const { data, error: queryError } = await supabase
@@ -58,17 +59,29 @@ const StockPage = () => {
                     .order('id', { ascending: false });
 
                 if (queryError) throw queryError;
+                if (!activo) return;
                 setProducts((data || []).filter(esStockInmediato));
             } catch (err) {
                 console.error('Error al cargar piezas en stock:', err);
+                if (!activo) return;
                 setError(err.message || 'No se pudieron cargar los productos en stock.');
                 setProducts([]);
             } finally {
-                setLoading(false);
+                if (mostrarCarga && activo) setLoading(false);
             }
         };
 
-        fetchStockProducts();
+        fetchStockProducts(true);
+
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') fetchStockProducts(false);
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            activo = false;
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
     }, []);
 
     const getMaterialText = (prod) => {
@@ -184,6 +197,7 @@ const StockPage = () => {
                         const tieneOferta = precioOferta !== null && precioOferta > 0 && precioRegular !== null && precioOferta < precioRegular;
                         const precioVisible = tieneOferta ? precioOferta : precioRegular;
                         const titulo = formatearTitulo(producto.titulo);
+                        const disponibilidad = disponibilidadProducto(producto);
 
                         return (
                             <Link
@@ -240,6 +254,20 @@ const StockPage = () => {
                                     >
                                         {titulo}
                                     </h2>
+
+                                    <p
+                                        style={{
+                                            marginTop: '4px',
+                                            fontFamily: "'Inter', sans-serif",
+                                            fontSize: '10px',
+                                            fontWeight: '500',
+                                            letterSpacing: '0.12em',
+                                            textTransform: 'uppercase',
+                                            color: '#047857',
+                                        }}
+                                    >
+                                        {disponibilidad.label}
+                                    </p>
 
                                     <div
                                         className="flex items-baseline gap-2"

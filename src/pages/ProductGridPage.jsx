@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import ProductImage from '../components/ProductImage';
-import { esPortafolio } from '../utils/webPublic';
+import { esPortafolio, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
 
 import MaterialSubNavigation from '../components/MaterialSubNavigation';
@@ -300,6 +300,7 @@ const ProductGridPage = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                     {sortedProducts.map((product) => {
                         const titulo = formatearTitulo(product.titulo);
+                        const disponibilidad = disponibilidadProducto(product);
                         return (
                         <Link to={`/producto/${product.id}`} key={product.id} className="group block h-full">
                             <div className="bg-white shadow-sm hover:shadow-md border border-gray-100 transition-all duration-300 overflow-hidden h-full flex flex-col">
@@ -318,6 +319,9 @@ const ProductGridPage = () => {
                                         {product.precio
                                             ? `Desde S/ ${Number(product.precio).toFixed(2)}`
                                             : 'Consultar precio'}
+                                    </p>
+                                    <p className={`text-[10px] font-medium uppercase tracking-wider mt-1 ${disponibilidad.tipo === 'stock' ? 'text-emerald-700' : disponibilidad.tipo === 'pedido' ? 'text-amber-700' : 'text-stone-500'}`}>
+                                        {disponibilidad.label}
                                     </p>
                                 </div>
                             </div>

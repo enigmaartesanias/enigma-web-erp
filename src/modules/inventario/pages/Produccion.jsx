@@ -424,6 +424,12 @@ const Produccion = () => {
             return;
         }
 
+        const precioVentaManual = parseFloat(costosFormData.precio_venta) || 0;
+        if (itemToFinish.tipo_produccion === 'STOCK' && !(precioVentaManual > 0)) {
+            toast.error('Ingresa el precio de venta antes de finalizar.');
+            return;
+        }
+
         let consumo = null;
         try {
             setLoading(true);
@@ -447,9 +453,9 @@ const Produccion = () => {
                 mano_de_obra: costoManoObra,
                 costo_herramientas: costoDesgaste,
                 precio_sugerido: precioSugeridoUnitario,
-                precio_venta_unitario: itemToFinish.tipo_produccion === 'PEDIDO' && !(Number(itemToFinish.precio_venta_unitario) > 0)
-                    ? (parseFloat(costosFormData.precio_venta) || 0)
-                    : null,
+                precio_venta_unitario: itemToFinish.tipo_produccion === 'PEDIDO' && (Number(itemToFinish.precio_venta_unitario) > 0)
+                    ? null
+                    : precioVentaManual,
                 merma_porcentaje: consumo.merma_porcentaje,
                 costo_merma: consumo.costo_merma
             });
@@ -459,8 +465,8 @@ const Produccion = () => {
             if (itemToFinish.tipo_produccion === 'STOCK') {
                 await produccionDB.marcarPendienteInventario(itemToFinish.id_produccion);
 
-                // Fase 2: la producción de STOCK entra al inventario automáticamente.
-                // El precio nace en 0 y se fija luego en Inventario; la web es un paso aparte.
+                // Fase 2: la producción de STOCK entra al inventario automáticamente
+                // con el precio de venta ingresado manualmente en el modal de costos.
                 try {
                     const categoria = itemToFinish.tipo_producto || 'Otros';
                     const material = itemToFinish.metal || '';
@@ -479,7 +485,7 @@ const Produccion = () => {
                     const creado = await productosExternosDB.enviarAStock({
                         codigo,
                         cantidad,
-                        precio: 0,
+                        precio: precioVentaManual,
                         costo: calculoAvanzadoLive.costoUnitarioCalculado || 0,
                         nombre: itemToFinish.nombre_producto || `${categoria} de ${material}`,
                         categoria,
@@ -493,7 +499,7 @@ const Produccion = () => {
                         await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
                         await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
                         toast.success(
-                            `✅ Terminado e ingresado al stock (${codigo} · +${cantidad}). Fija el precio en Inventario.`,
+                            `✅ Terminado e ingresado al stock (${codigo} · +${cantidad} · S/ ${precioVentaManual.toFixed(2)}).`,
                             { duration: 5500 }
                         );
                     }

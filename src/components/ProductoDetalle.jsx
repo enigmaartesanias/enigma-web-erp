@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Share2, Check } from 'lucide-react';
 import { supabase } from '../supabaseClient';
-import { esVisibleEnWeb } from '../utils/webPublic';
+import { esVisibleEnWeb, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
 
 import ImageModal from './ImageModal';
@@ -125,8 +125,10 @@ const ProductoDetalle = () => {
 
     // ── Fetch Producto ──
     useEffect(() => {
-        const fetchProducto = async () => {
-            setLoading(true);
+        let activo = true;
+
+        const fetchProducto = async (mostrarCarga = true) => {
+            if (mostrarCarga) setLoading(true);
             setError(null);
 
             const { data, error } = await supabase
@@ -135,22 +137,35 @@ const ProductoDetalle = () => {
                 .eq('id', id)
                 .single();
 
+            if (!activo) return;
+
             if (error) {
                 console.error(error);
-                setError('No se pudo cargar el producto.');
+                if (mostrarCarga) setError('No se pudo cargar el producto.');
             } else if (!esVisibleEnWeb(data)) {
                 // Borradores del ERP no deben ser accesibles por URL directa.
-                setError('No se pudo cargar el producto.');
+                if (mostrarCarga) setError('No se pudo cargar el producto.');
             } else {
                 setProducto(data);
                 setCurrentSlide(0);
                 emitirPrecioRegion('peru', data);
             }
 
-            setLoading(false);
+            if (mostrarCarga) setLoading(false);
         };
 
-        fetchProducto();
+        fetchProducto(true);
+
+        // Refrescar stock/precio al volver a la pestaña (p. ej. tras vender en el ERP)
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') fetchProducto(false);
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            activo = false;
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
     }, [id]);
 
     // ── Fetch Relacionados ──
@@ -320,6 +335,8 @@ const ProductoDetalle = () => {
         (!producto.precio || parseFloat(producto.price_offer) < parseFloat(producto.precio))
     );
 
+    const disponibilidad = disponibilidadProducto(producto);
+
     const buildWhatsAppMessage = () => {
         const nombre = producto.titulo;
         const url = window.location.href;
@@ -454,16 +471,14 @@ const ProductoDetalle = () => {
                     <div className="flex items-center gap-2 -mt-4">
                         <span
                             className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] px-2.5 py-1 rounded-full border ${
-                                producto.is_ready_to_ship
-                                    ? (Number(producto.stock_quantity) > 0
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                        : 'bg-stone-100 text-stone-600 border-stone-200')
-                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                disponibilidad.tipo === 'stock'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : disponibilidad.tipo === 'pedido'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-stone-100 text-stone-600 border-stone-200'
                             }`}
                         >
-                            {producto.is_ready_to_ship
-                                ? (Number(producto.stock_quantity) > 0 ? 'Disponible en stock' : 'Agotado')
-                                : 'Hecho a pedido'}
+                            {disponibilidad.label}
                         </span>
                     </div>
 

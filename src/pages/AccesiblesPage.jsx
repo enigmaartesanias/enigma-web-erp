@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
 import ImageModal from '../components/ImageModal';
 import { FaWhatsapp } from 'react-icons/fa';
+import { disponibilidadProducto } from '../utils/webPublic';
 
 const cssPage = `
 .ap-media{display:block;width:100%;padding:0;border:0;background:#f7f6f4;cursor:zoom-in;}
@@ -45,9 +46,11 @@ const AccesiblesPage = () => {
     }, []);
 
     useEffect(() => {
-        const fetchAccesibles = async () => {
+        let activo = true;
+
+        const fetchAccesibles = async (mostrarCarga = true) => {
             try {
-                setLoading(true);
+                if (mostrarCarga) setLoading(true);
                 setError(null);
 
                 const { data, error: queryError } = await supabase
@@ -59,17 +62,29 @@ const AccesiblesPage = () => {
                     .order('id', { ascending: false });
 
                 if (queryError) throw queryError;
+                if (!activo) return;
                 setProducts(data || []);
             } catch (err) {
                 console.error('Error al cargar piezas accesibles:', err);
+                if (!activo) return;
                 setError(err.message || 'No se pudieron cargar las piezas.');
                 setProducts([]);
             } finally {
-                setLoading(false);
+                if (mostrarCarga && activo) setLoading(false);
             }
         };
 
-        fetchAccesibles();
+        fetchAccesibles(true);
+
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') fetchAccesibles(false);
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            activo = false;
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
     }, []);
 
     const getWhatsAppUrl = (prod) => {
@@ -162,6 +177,7 @@ const AccesiblesPage = () => {
                         const precioOferta = producto.price_offer !== null ? Number(producto.price_offer) : null;
                         const tieneOferta = precioOferta !== null && precioOferta > 0 && precioRegular !== null && precioOferta < precioRegular;
                         const precioVisible = tieneOferta ? precioOferta : precioRegular;
+                        const disponibilidad = disponibilidadProducto(producto);
 
                         return (
                             <article key={producto.id} className="group block">
@@ -213,6 +229,20 @@ const AccesiblesPage = () => {
                                     >
                                         {producto.titulo}
                                     </h2>
+
+                                    <p
+                                        style={{
+                                            marginTop: '4px',
+                                            fontFamily: "'Inter', sans-serif",
+                                            fontSize: '10px',
+                                            fontWeight: '500',
+                                            letterSpacing: '0.12em',
+                                            textTransform: 'uppercase',
+                                            color: '#047857',
+                                        }}
+                                    >
+                                        {disponibilidad.label}
+                                    </p>
 
                                     <div
                                         className="flex items-baseline gap-2"

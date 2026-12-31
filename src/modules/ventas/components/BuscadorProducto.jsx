@@ -26,12 +26,14 @@ const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
         if (!query.trim()) return;
 
         // Intentar escaneo exacto primero
-        const found = await onScan(query);
-        if (found) {
+        const res = await onScan(query);
+        const status = typeof res === 'object' && res !== null ? res.status : (res ? 'added' : 'not_found');
+        if (status === 'added' || status === 'no_price' || status === 'no_stock') {
+            // Agregado o aviso mostrado (sin precio / sin stock): limpiar búsqueda
             setQuery('');
             setShowResults(false);
         } else {
-            // Si no es un código exacto, buscar por nombre
+            // No es un código exacto: buscar por nombre
             searchByText(query);
         }
     };
@@ -42,8 +44,8 @@ const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
             const allProducts = await productosExternosDB.getAllConsolidated();
             const filtered = allProducts.filter(p =>
                 (p.stock_actual > 0) &&
-                (p.nombre.toLowerCase().includes(text.toLowerCase()) ||
-                (p.codigo_usuario && p.codigo_usuario.toLowerCase().includes(text.toLowerCase())))
+                ((p.nombre || '').toLowerCase().includes(text.toLowerCase()) ||
+                (p.codigo_usuario || '').toLowerCase().includes(text.toLowerCase()))
             );
             setResults(filtered.slice(0, 5)); // Top 5
             setShowResults(true);
@@ -117,7 +119,10 @@ const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
                         <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Resultados de búsqueda</span>
                     </div>
                     {results.map(product => {
-                        const hasStock = (product.stock_actual || 0) > 0;
+                        const stock = Number(product.stock_actual) || 0;
+                        const precio = Number(product.precio) || 0;
+                        const sinPrecio = precio <= 0;
+                        const detalle = [product.categoria, product.material].filter(Boolean).join(' · ');
                         return (
                             <div
                                 key={product.id}
@@ -126,23 +131,32 @@ const BuscadorProducto = ({ onScan, onSelect, onQRClick }) => {
                                     setQuery('');
                                     setShowResults(false);
                                 }}
-                                className="px-3 py-2.5 border-b border-gray-50 last:border-0 transition-all flex items-center justify-between group hover:bg-blue-50 cursor-pointer active:bg-blue-100"
+                                className={`px-3 py-2.5 border-b border-gray-50 last:border-0 transition-all flex items-center justify-between group cursor-pointer active:bg-blue-100 ${sinPrecio ? 'bg-red-50/40 hover:bg-red-50' : 'hover:bg-blue-50'}`}
                             >
                                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                     <div className="flex flex-col gap-0.5 min-w-0">
                                         <span className="font-mono text-[10px] px-1.5 py-0.5 rounded w-fit transition-colors text-blue-600 bg-blue-50 group-hover:bg-blue-100">
                                             {product.codigo_usuario}
                                         </span>
-                                        <span className="text-xs text-gray-700 truncate max-w-[160px] sm:max-w-[250px]">
+                                        <span className="text-xs font-semibold text-gray-800 truncate max-w-[160px] sm:max-w-[250px]">
                                             {product.nombre}
+                                        </span>
+                                        <span className="text-[10px] text-gray-400 truncate max-w-[160px] sm:max-w-[250px]">
+                                            {detalle ? `${detalle} · ` : ''}Stock: {stock}
                                         </span>
                                     </div>
                                 </div>
-                                
+
                                 <div className="flex flex-col items-end gap-1 flex-shrink-0 ml-2">
-                                    <span className="text-sm font-medium leading-none text-gray-700">
-                                        S/ {Math.round(Number(product.precio))}
-                                    </span>
+                                    {sinPrecio ? (
+                                        <span className="text-[9px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full leading-none whitespace-nowrap">
+                                            ⚠ SIN PRECIO
+                                        </span>
+                                    ) : (
+                                        <span className="text-sm font-bold leading-none text-gray-800">
+                                            S/ {precio.toFixed(2)}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                         );

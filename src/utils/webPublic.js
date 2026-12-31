@@ -34,6 +34,30 @@ export const esStockInmediato = (producto) =>
   estadoPublicacion(producto) === 'publicado' &&
   Number(producto?.stock_quantity) > 0;
 
+// Texto de disponibilidad para la web pública:
+// - stock (> 0)                    -> "1 unidad", "2 unidades", "3 unidades"...
+// - sin stock y en portafolio      -> "A pedido"
+// - pieza de portafolio (no stock) -> "A pedido"
+// - sin stock y fuera de portafolio -> "Agotado"
+export const disponibilidadProducto = (producto) => {
+  const cantidad = Number(producto?.stock_quantity) || 0;
+  const esPiezaStock = producto?.is_ready_to_ship === true;
+
+  if (esPiezaStock && cantidad > 0) {
+    return {
+      tipo: 'stock',
+      cantidad,
+      label: `${cantidad} ${cantidad === 1 ? 'unidad' : 'unidades'}`,
+    };
+  }
+
+  if (!esPiezaStock || producto?.en_portafolio === true) {
+    return { tipo: 'pedido', cantidad: 0, label: 'A pedido' };
+  }
+
+  return { tipo: 'agotado', cantidad: 0, label: 'Agotado' };
+};
+
 export const filtrarVisibles = (productos = []) =>
   productos.filter(esVisibleEnWeb);
 

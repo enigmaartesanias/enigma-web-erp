@@ -62,6 +62,8 @@ const CostosModal = ({
     const esPedido = itemToFinish.tipo_produccion === 'PEDIDO';
     const precioDelPedido = Number(itemToFinish.precio_venta_unitario) || 0;
     const precioBloqueado = esPedido && precioDelPedido > 0;
+    const faltaPrecio = !precioBloqueado && !(Number(costosFormData.precio_venta) > 0);
+    const puedeConfirmar = isValid && !faltaPrecio;
 
     // Utilidad "limpia" para mostrar (evita -0.00 por redondeo)
     const utilidadUnit = Math.abs(ganancia) < 0.005 ? 0 : ganancia;
@@ -189,14 +191,14 @@ const CostosModal = ({
                                 <label
                                     className="block font-semibold text-gray-700 uppercase mb-1"
                                     style={{ fontSize: '11px' }}
-                                    title={esPedido ? 'Precio real de venta por pieza' : 'Solo referencia visual: no se guarda'}
+                                    title={esPedido ? 'Precio real de venta por pieza' : 'Precio de venta por pieza: se guarda en Inventario'}
                                 >
-                                    {esPedido ? 'Precio real (S/)' : 'Precio ref. (S/)'}
+                                    {esPedido ? 'Precio real (S/) *' : 'Precio venta (S/) *'}
                                 </label>
                                 <div className="relative">
                                     <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '11px' }}>S/</span>
                                     <input
-                                        type="number" inputMode="decimal" step="1" min="0" placeholder={esPedido ? 'Precio del pedido' : 'Ej: 70'}
+                                        type="number" inputMode="decimal" step="1" min="0" placeholder={esPedido ? 'Precio del pedido' : 'Ej: 90'}
                                         value={costosFormData.precio_venta}
                                         onChange={(e) => setCostosFormData(prev => ({ ...prev, precio_venta: e.target.value }))}
                                         style={inputStyle}
@@ -208,9 +210,11 @@ const CostosModal = ({
                                         Pedido sin precio registrado · ingresa el precio real
                                     </p>
                                 )}
-                                {!esPedido && precioVenta > 0 && variasPiezas && (
-                                    <p className="text-gray-500 mt-1 leading-tight" style={{ fontSize: '11px' }}>
-                                        S/ {fmtCorto(precioVenta)} c/u · S/ {fmtCorto(precioTotal)} lote · referencia
+                                {!esPedido && (
+                                    <p className={`mt-1 leading-tight ${faltaPrecio ? 'text-amber-600 font-semibold' : 'text-gray-500'}`} style={{ fontSize: '11px' }}>
+                                        {faltaPrecio
+                                            ? 'Obligatorio: este precio se guardará en Inventario.'
+                                            : `Se guardará como precio en Inventario${variasPiezas ? ` · S/ ${fmtCorto(precioTotal)} lote` : ''}`}
                                     </p>
                                 )}
                             </div>
@@ -494,15 +498,15 @@ const CostosModal = ({
                     <button
                         type="button"
                         onClick={onConfirm}
-                        disabled={loading || !isValid}
+                        disabled={loading || !puedeConfirmar}
                         style={{
                             fontSize: '12px',
-                            ...(isValid
+                            ...(puedeConfirmar
                                 ? { backgroundColor: '#059669', color: '#ffffff', borderColor: '#047857' }
                                 : { backgroundColor: '#334155', color: '#ffffff', borderColor: '#1e293b' })
                         }}
                         className={`flex-[2] py-2 px-3 rounded-xl font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-sm ${
-                            isValid ? 'cursor-pointer active:scale-95' : 'cursor-not-allowed opacity-90'
+                            puedeConfirmar ? 'cursor-pointer active:scale-95' : 'cursor-not-allowed opacity-90'
                         }`}
                     >
                         {loading ? (

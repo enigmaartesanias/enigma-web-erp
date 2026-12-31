@@ -23,6 +23,7 @@ import ElOficioEditorial from './views/ElOficioEditorial';
 
 // Componentes
 import Header from './components/Header/Header';
+import HomeHeader from './components/Header/HomeHeader';
 import Footer from './components/Footer';
 import PublicCarousel from './components/PublicCarousel';
 import ProductoDetalle from './components/ProductoDetalle';
@@ -109,11 +110,12 @@ const MainContent = () => {
         location.pathname.startsWith('/dashboard');
 
     const hideHeaderFooter = isAdmin || isInventarioModule || location.pathname === '/piezas';
+    const isHome = location.pathname === '/';
 
     return (
         <>
             <ScrollToTop />
-            {!hideHeaderFooter && <Header />}
+            {!hideHeaderFooter && (isHome ? <HomeHeader /> : <Header />)}
             <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/sobremi" element={<SobreMi />} />
@@ -181,7 +183,7 @@ const MainContent = () => {
             </Routes>
             {!hideHeaderFooter && (
                 <>
-                    <Footer />
+                    <Footer home={isHome} />
                 </>
             )}
         </>

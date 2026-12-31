@@ -1,0 +1,19 @@
+/* Escala y ritmo base de la home.
+   El header de la home mide 64 px en móvil y 72 px en escritorio. */
+.home-page {
+  padding-top: 64px;
+}
+
+.home-hero-mobile {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .home-page {
+    padding-top: 72px;
+  }
+
+  .home-hero-mobile {
+    display: none;
+  }
+}

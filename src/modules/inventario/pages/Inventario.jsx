@@ -34,6 +34,14 @@ export default function Inventario() {
     const [productoHistorial, setProductoHistorial] = useState(null);
     const [productoParaWeb, setProductoParaWeb] = useState(null);
 
+    // Menú de acciones (desplegable con texto, como en Pedidos)
+    const [menuProducto, setMenuProducto] = useState(null);
+
+    // Edición rápida de precio de venta
+    const [precioEditando, setPrecioEditando] = useState(null);
+    const [precioInput, setPrecioInput] = useState('');
+    const [guardandoPrecio, setGuardandoPrecio] = useState(false);
+
     useEffect(() => { loadData(); }, []);
 
     const loadData = async () => {
@@ -73,6 +81,51 @@ export default function Inventario() {
     const handleEnviarWeb = (producto) => {
         setProductoParaWeb(producto);
     };
+
+    const abrirPrecio = (producto) => {
+        setPrecioEditando(producto);
+        const actual = Number(producto.precio) || 0;
+        setPrecioInput(actual > 0 ? String(actual) : '');
+    };
+
+    const guardarPrecio = async () => {
+        if (!precioEditando) return;
+        const valor = Number(precioInput);
+        if (!Number.isFinite(valor) || valor <= 0) {
+            toast.error('El precio de venta debe ser mayor a 0.');
+            return;
+        }
+        setGuardandoPrecio(true);
+        try {
+            const actualizado = await productosExternosDB.updatePrecio(precioEditando.id, valor);
+            setProductos(prev => prev.map(p => p.id === precioEditando.id ? { ...p, precio: Number(actualizado?.precio ?? valor) } : p));
+            toast.success(`Precio actualizado: S/ ${valor.toFixed(2)}`);
+            setPrecioEditando(null);
+            setPrecioInput('');
+        } catch (error) {
+            console.error(error);
+            toast.error('No se pudo guardar el precio: ' + (error.message || 'error'));
+        } finally {
+            setGuardandoPrecio(false);
+        }
+    };
+
+    const abrirAccion = (producto, accion) => {
+        setMenuProducto(null);
+        if (accion === 'historial') setProductoHistorial(producto);
+        else if (accion === 'ajuste') setProductoAjuste(producto);
+        else if (accion === 'editar') navigate(`/inventario/editar/${producto.id}`);
+        else if (accion === 'web') handleEnviarWeb(producto);
+        else if (accion === 'archivar') handleDelete(producto.id, producto.nombre);
+    };
+
+    const accionesProducto = (producto) => [
+        { id: 'historial', label: 'Historial de movimientos', Icon: FaHistory, color: 'text-gray-500' },
+        { id: 'ajuste', label: 'Ajustar stock', Icon: FaSlidersH, color: 'text-teal-600' },
+        { id: 'editar', label: 'Editar producto', Icon: FaEdit, color: 'text-blue-500' },
+        { id: 'web', label: 'Enviar a la web', Icon: FaGlobe, color: 'text-sky-500' },
+        { id: 'archivar', label: 'Archivar producto', Icon: FaArchive, color: 'text-gray-400', danger: true },
+    ];
 
     const handleDelete = (id, nombre) => {
         setConfirmModal({
@@ -140,6 +193,8 @@ export default function Inventario() {
         (p.origen === 'PRODUCCION' || p.origen === 'INV_TALLER') &&
         (Number(p.costo) || 0) === 0
     ).length;
+
+    const sinPrecio = filteredProductos.filter(p => !(Number(p.precio) > 0)).length;
 
     const fmt = (n) => `S/ ${Number(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -225,6 +280,21 @@ export default function Inventario() {
                             </p>
                             <p className="text-[10px] text-amber-600 mt-0.5">
                                 El reporte financiero puede estar incompleto. Edita el producto para agregar el costo real.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {/* ── Alerta global sin precio ── */}
+                {!loading && sinPrecio > 0 && (
+                    <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                        <span className="text-red-500 text-base mt-0.5">⚠</span>
+                        <div>
+                            <p className="text-xs font-bold text-red-800 leading-tight">
+                                {sinPrecio} {sinPrecio === 1 ? 'producto no tiene' : 'productos no tienen'} precio de venta
+                            </p>
+                            <p className="text-[10px] text-red-600 mt-0.5">
+                                Toca el precio en la tabla para asignarlo. Sin precio no se pueden vender.
                             </p>
                         </div>
                     </div>
@@ -366,50 +436,37 @@ export default function Inventario() {
                                         <td className="px-4 py-3 text-right font-semibold text-amber-700 whitespace-nowrap">
                                             {fmt(stock * costo)}
                                         </td>
-                                        <td className="px-4 py-3 text-right text-gray-500 whitespace-nowrap">
-                                            {fmt(precio)}
+                                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                                            {precio > 0 ? (
+                                                <button
+                                                    onClick={() => abrirPrecio(p)}
+                                                    className="text-gray-600 hover:text-blue-600 underline decoration-dotted underline-offset-2 transition"
+                                                    title="Editar precio de venta"
+                                                >
+                                                    {fmt(precio)}
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    onClick={() => abrirPrecio(p)}
+                                                    className="inline-flex items-center gap-1 text-[9px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full leading-none hover:bg-red-100 transition"
+                                                    title="Definir precio de venta"
+                                                >
+                                                    ⚠ SIN PRECIO
+                                                </button>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 text-right font-semibold text-green-700 whitespace-nowrap">
                                             {fmt(stock * precio)}
                                         </td>
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            <div className="flex justify-center gap-2.5">
-                                                <button
-                                                    onClick={() => setProductoHistorial(p)}
-                                                    className="text-gray-400 hover:text-gray-600 transition"
-                                                    title="Historial"
-                                                >
-                                                    <FaHistory size={13} />
-                                                </button>
-                                                <button
-                                                    onClick={() => setProductoAjuste(p)}
-                                                    className="text-teal-500 hover:text-teal-700 transition"
-                                                    title="Ajustar stock"
-                                                >
-                                                    <FaSlidersH size={13} />
-                                                </button>
-                                                <button
-                                                    onClick={() => navigate(`/inventario/editar/${p.id}`)}
-                                                    className="text-blue-400 hover:text-blue-600 transition"
-                                                    title="Editar"
-                                                >
-                                                    <FaEdit size={13} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleEnviarWeb(p)}
-                                                    className="text-sky-500 hover:text-sky-700 transition"
-                                                    title="Enviar a la web (stock o portafolio)"
-                                                >
-                                                    <FaGlobe size={13} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(p.id, p.nombre)}
-                                                    className="text-gray-300 hover:text-red-500 transition"
-                                                    title="Archivar"
-                                                >
-                                                    <FaArchive size={13} />
-                                                </button>
-                                            </div>
+                                        <td className="px-4 py-3 whitespace-nowrap text-center">
+                                            <button
+                                                onClick={() => setMenuProducto(p)}
+                                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 text-[10px] font-bold transition"
+                                                title="Ver acciones del producto"
+                                                aria-label={`Acciones de ${p.nombre}`}
+                                            >
+                                                ⋮ Acciones
+                                            </button>
                                         </td>
                                     </tr>
                                 );
@@ -493,6 +550,122 @@ export default function Inventario() {
                 title={confirmModal.title}
                 message={confirmModal.message}
             />
+
+            {/* Menú de acciones del producto (mismo patrón que Pedidos) */}
+            {menuProducto && (
+                <div
+                    className="fixed inset-0 z-[130] bg-black/40 flex items-end sm:items-center justify-center"
+                    onClick={() => setMenuProducto(null)}
+                >
+                    <div
+                        className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[80vh] flex flex-col overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="sm:hidden w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5" />
+                        <div className="px-4 py-3 border-b border-gray-100 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-sm font-bold text-gray-900 truncate">{menuProducto.nombre}</p>
+                                <p className="text-[10px] text-gray-400 font-mono">
+                                    {menuProducto.codigo_usuario} · stock {Number(menuProducto.stock_actual) || 0}
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setMenuProducto(null)}
+                                className="p-1.5 -mr-1.5 text-gray-400 hover:text-gray-600"
+                                aria-label="Cerrar menú"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="p-2 overflow-y-auto">
+                            {accionesProducto(menuProducto).map((accion) => (
+                                <button
+                                    key={accion.id}
+                                    onClick={() => abrirAccion(menuProducto, accion.id)}
+                                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-medium transition-colors ${
+                                        accion.danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <accion.Icon className={accion.danger ? 'text-red-500' : accion.color} size={14} />
+                                    {accion.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Edición rápida de precio de venta */}
+            {precioEditando && (
+                <div
+                    className="fixed inset-0 z-[140] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+                    onClick={() => { if (!guardandoPrecio) { setPrecioEditando(null); setPrecioInput(''); } }}
+                >
+                    <div
+                        className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-4 py-3 border-b border-gray-100 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Precio de venta</p>
+                                <p className="text-sm font-bold text-gray-900 truncate">{precioEditando.nombre}</p>
+                                <p className="text-[10px] text-gray-400 font-mono">{precioEditando.codigo_usuario}</p>
+                            </div>
+                            <button
+                                onClick={() => { setPrecioEditando(null); setPrecioInput(''); }}
+                                className="p-1.5 -mr-1.5 text-gray-400 hover:text-gray-600"
+                                aria-label="Cerrar"
+                                disabled={guardandoPrecio}
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="p-4 space-y-3">
+                            <div>
+                                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+                                    Precio por unidad (S/) *
+                                </label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
+                                    <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="1"
+                                        autoFocus
+                                        value={precioInput}
+                                        onChange={(e) => setPrecioInput(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') guardarPrecio(); }}
+                                        placeholder="Ej: 90"
+                                        className="w-full pl-8 pr-3 py-2.5 border border-gray-300 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <p className="mt-1 text-[10px] text-gray-400">
+                                    Escribe el precio final de venta. Se guardará en el inventario.
+                                </p>
+                            </div>
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { setPrecioEditando(null); setPrecioInput(''); }}
+                                    disabled={guardandoPrecio}
+                                    className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-bold hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={guardarPrecio}
+                                    disabled={guardandoPrecio || !(Number(precioInput) > 0)}
+                                    className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    {guardandoPrecio ? 'Guardando...' : 'Guardar precio'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

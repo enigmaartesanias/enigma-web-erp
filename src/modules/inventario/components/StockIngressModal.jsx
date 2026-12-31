@@ -25,7 +25,8 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
     const [existente, setExistente] = useState(null);
     const [sugerencias, setSugerencias] = useState([]);
     const [cantidad, setCantidad] = useState(item?.cantidad || 1);
-    const [precio, setPrecio] = useState(precioSugerido);
+    // El precio se ingresa manualmente; el sugerido es solo referencia visual.
+    const [precio, setPrecio] = useState('');
     const [costo, setCosto] = useState(costoProduccion || '');
     const [notas, setNotas] = useState('');
     const [loading, setLoading] = useState(false);
@@ -67,7 +68,7 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
 
     const usarNuevo = async () => {
         setExistente(null);
-        setPrecio(precioSugerido);
+        setPrecio('');
         try {
             const nuevo = await productosExternosDB.getNextCodigo(categoria, material);
             setCodigoNuevo(nuevo.codigo);
@@ -82,7 +83,7 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
         if (qty <= 0) return toast.error('La cantidad debe ser mayor a 0.');
 
         const precioFinal = esExistente ? Number(existente.precio) : (parseFloat(precio) || 0);
-        if (precioFinal < 0) return toast.error('El precio no puede ser negativo.');
+        if (!esExistente && !(precioFinal > 0)) return toast.error('Ingresa el precio de venta (mayor a 0).');
 
         setLoading(true);
         try {
@@ -241,7 +242,7 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                         </div>
                         <div>
                             <label className="block text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                                Precio venta {!esExistente && <span className="text-gray-400 font-normal">(opcional)</span>}
+                                Precio venta {!esExistente && <span className="text-amber-600">*</span>}
                             </label>
                             <div className="relative">
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">S/</span>
@@ -257,6 +258,16 @@ const StockIngressModal = ({ item, onSuccess, onCancel }) => {
                                     }`}
                                 />
                             </div>
+                            {!esExistente && precioSugerido && (
+                                <p className="mt-1 text-[9px] text-gray-400 leading-tight">
+                                    Referencia (no se usa): S/ {precioSugerido}
+                                </p>
+                            )}
+                            {!esExistente && !(Number(precio) > 0) && (
+                                <p className="mt-1 text-[9px] text-amber-600 font-semibold leading-tight">
+                                    Obligatorio para ingresar al stock.
+                                </p>
+                            )}
                         </div>
                     </div>
 

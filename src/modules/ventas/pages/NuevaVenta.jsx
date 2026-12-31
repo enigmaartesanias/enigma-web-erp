@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useVentas } from '../hooks/useVentas';
 import { ventasDB } from '../../../utils/ventasClient';
 import BuscadorProducto from '../components/BuscadorProducto';
@@ -23,6 +23,7 @@ const NuevaVenta = () => {
     } = useVentas();
 
     const [searchParams, setSearchParams] = useSearchParams();
+    const navigate = useNavigate();
 
     // Auto-scan si viene un código por URL (desde inventario)
     useEffect(() => {
@@ -47,22 +48,60 @@ const NuevaVenta = () => {
     const [showNotaVenta, setShowNotaVenta] = useState(false);
     const [ventaRegistrada, setVentaRegistrada] = useState(null);
 
+    // Producto sin precio: bloquea la venta y ofrece ir a Inventario
+    const [productoSinPrecio, setProductoSinPrecio] = useState(null);
 
     // Manejo de escaneo (Input manual o búsqueda exacta)
     const handleScan = async (codigo) => {
-        const found = await scanProduct(codigo);
-        if (found) {
+        const res = await scanProduct(codigo);
+        const status = res?.status;
+        if (status === 'added') {
             toast.success('Producto agregado', { position: 'bottom-center', duration: 1500 });
-        } else {
+            return true;
+        }
+        if (status === 'no_price') {
+            setProductoSinPrecio(res.producto);
+            return false;
+        }
+        if (status === 'no_stock') {
+            return false; // scanProduct ya muestra el aviso de stock
+        }
+        if (status === 'not_found') {
             toast.error('Producto no encontrado', { position: 'bottom-center' });
         }
-        return found;
+        return false;
     };
 
     // Agregar desde selección manual (Dropdown)
     const handleSelectProduct = (product) => {
-        addProductToCart(product);
-        toast.success(`Agregado: ${product.nombre}`, { position: 'bottom-center' });
+        const stock = parseInt(product.stock_actual) || 0;
+        if (stock <= 0) {
+            toast.error(`"${product.nombre}" no tiene stock disponible`, { position: 'bottom-center' });
+            return;
+        }
+        if (!(parseFloat(product.precio) > 0)) {
+            setProductoSinPrecio(product);
+            return;
+        }
+        const agregado = addProductToCart(product);
+        if (agregado) {
+            toast.success(`Agregado: ${product.nombre}`, { position: 'bottom-center' });
+        }
+    };
+
+    // Validación previa a registrar la venta
+    const validarCarrito = () => {
+        if (cart.length === 0) return false;
+        const sinPrecio = cart.filter(item => !(Number(item.precio_venta) > 0));
+        if (sinPrecio.length > 0) {
+            toast.error(`Corrige el precio de: ${sinPrecio.map(i => i.nombre).join(', ')}`, { duration: 4000, position: 'bottom-center' });
+            return false;
+        }
+        if (!(Number(totals.total) > 0)) {
+            toast.error('El total de la venta debe ser mayor a 0.', { duration: 4000, position: 'bottom-center' });
+            return false;
+        }
+        return true;
     };
 
     // Seleccionar cliente
@@ -74,7 +113,7 @@ const NuevaVenta = () => {
 
     // Procesar Venta
     const handleProcessVenta = async () => {
-        if (cart.length === 0) return;
+        if (!validarCarrito()) return;
 
         if (!window.confirm(`¿Confirmar venta por S/ ${totals.total.toFixed(2)}?`)) return;
 
@@ -146,7 +185,7 @@ const NuevaVenta = () => {
 
     // Procesar Venta a Crédito
     const handleProcessVentaCredito = async (datosCredito) => {
-        if (cart.length === 0) return;
+        if (!validarCarrito()) return;
 
         setProcessing(true);
         try {
@@ -297,6 +336,51 @@ const NuevaVenta = () => {
                 onClose={() => setShowNotaVenta(false)}
                 ventaData={ventaRegistrada}
             />
+
+            {/* Modal: producto sin precio de venta */}
+            {productoSinPrecio && (
+                <div
+                    className="fixed inset-0 z-[120] bg-black/50 flex items-center justify-center p-4"
+                    onClick={() => setProductoSinPrecio(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-5 pt-5 pb-2 text-center">
+                            <div className="mx-auto w-12 h-12 rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-red-500 text-xl font-black mb-3">
+                                !
+                            </div>
+                            <h3 className="text-base font-bold text-gray-900">Producto sin precio de venta</h3>
+                            <p className="mt-2 text-xs text-gray-600 leading-relaxed">
+                                <span className="font-semibold text-gray-800">{productoSinPrecio.nombre?.trim()}</span>
+                                {' '}({productoSinPrecio.codigo_usuario}) no tiene precio asignado.
+                                Debes ponerle un precio en Inventario antes de venderlo.
+                            </p>
+                        </div>
+                        <div className="p-4 pt-3 flex flex-col gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const id = productoSinPrecio.id;
+                                    setProductoSinPrecio(null);
+                                    navigate(`/inventario/editar/${id}`);
+                                }}
+                                className="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition"
+                            >
+                                Poner precio en Inventario
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setProductoSinPrecio(null)}
+                                className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-bold hover:bg-gray-50 transition"
+                            >
+                                Cancelar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Main Content - Grid Layout */}
             <main className="flex-1 overflow-hidden flex flex-col md:flex-row">

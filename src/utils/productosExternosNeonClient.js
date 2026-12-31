@@ -412,6 +412,20 @@ export const productosExternosDB = {
   },
 
   // ── Edición / baja ──────────────────────────────────────────
+  async updatePrecio(id, precio) {
+    const valor = Number(precio);
+    if (!Number.isFinite(valor) || valor <= 0) {
+      throw new Error('El precio de venta debe ser mayor a 0.');
+    }
+    const [producto] = await sql`
+      UPDATE productos_externos
+      SET precio = ${valor}
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    return mapProducto(producto);
+  },
+
   async update(id, data) {
     const [producto] = await sql`
       UPDATE productos_externos SET

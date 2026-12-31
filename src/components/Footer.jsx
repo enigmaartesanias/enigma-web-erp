@@ -37,6 +37,30 @@ const css = `
   .ft-link,.ft-share{font-size:13px;}
   .ft-place{font-size:13px;}
 }
+
+/* Variante de la home: mismo contenido y enlaces, con una lectura más serena. */
+.ft--home{padding:52px 0 30px;background:#1A1410;}
+.ft--home .ft-wrap{max-width:980px;padding:0 22px;}
+.ft--home .ft-grid{display:flex;flex-direction:column;align-items:center;gap:0;padding-bottom:26px;border-bottom:1px solid rgba(250,248,244,.1);text-align:center;}
+.ft--home .ft-brand{margin:0;font-size:27px;font-weight:400;line-height:1.2;letter-spacing:.02em;color:#EFE7DA;}
+.ft--home .ft-place{margin-top:8px;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:400;line-height:1.6;letter-spacing:.18em;text-transform:uppercase;color:#B5A694;}
+.ft--home .ft-grid > div + div{margin-top:20px;}
+.ft--home .ft-heading{margin:0 0 6px;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:500;line-height:1.4;letter-spacing:.2em;text-transform:uppercase;color:#A8844C;}
+.ft--home .ft-links{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 0;}
+.ft--home .ft-link,.ft--home .ft-share{position:relative;display:inline-block;padding:4px 12px;font-family:'Inter',sans-serif;font-size:11.5px;font-weight:300;line-height:1.55;letter-spacing:.015em;color:rgba(239,231,218,.86);text-decoration:none;transition:color .2s ease;}
+.ft--home .ft-share{margin-top:0;color:rgba(239,231,218,.86);}
+.ft--home .ft-link:hover,.ft--home .ft-share:hover{color:#D8BE93;}
+.ft--home .ft-link + .ft-link::before,.ft--home .ft-link + .ft-share::before{content:'·';position:absolute;left:-2px;top:50%;transform:translateY(-50%);color:rgba(181,166,148,.55);pointer-events:none;}
+.ft--home .ft-copy{padding-top:22px;font-family:'Inter',sans-serif;font-size:10.5px;font-weight:300;line-height:1.85;letter-spacing:.02em;color:#9A8D7F;}
+.ft--home .ft-pay{margin:0 0 3px;font-size:10.5px;font-weight:400;letter-spacing:.06em;color:#B5A694;}
+
+@media (min-width:768px){
+  .ft--home{padding:64px 0 36px;}
+  .ft--home .ft-wrap{padding:0 32px;}
+  .ft--home .ft-brand{font-size:31px;}
+  .ft--home .ft-grid > div + div{margin-top:22px;}
+  .ft--home .ft-link,.ft--home .ft-share{font-size:12px;padding:4px 14px;}
+}
 `;
 
 const getProductIdFromPath = () => {
@@ -44,7 +68,7 @@ const getProductIdFromPath = () => {
   return match ? match[1] : null;
 };
 
-const Footer = () => {
+const Footer = ({ home = false }) => {
   // Datos de la pieza publicados por ProductoDetalle para compartir desde el footer.
   const productoRef = useRef(null);
 
@@ -152,7 +176,7 @@ const Footer = () => {
   };
 
   return (
-    <footer className="ft">
+    <footer className={`ft${home ? ' ft--home' : ''}`}>
       <style>{css}</style>
 
       <div className="ft-wrap">
@@ -162,7 +186,9 @@ const Footer = () => {
           {/* Columna 1: Marca */}
           <div>
             <h3 className="ft-brand">Enigma Artesanías y Accesorios</h3>
-            <p className="ft-place">Lima, Perú</p>
+            <p className="ft-place">
+              {home ? 'Orfebrería de autor · Lima, Perú · Est. 2007' : 'Lima, Perú'}
+            </p>
           </div>
 
           {/* Columna 2: Contacto */}
@@ -198,7 +224,10 @@ const Footer = () => {
 
         {/* Derechos */}
         <div className="ft-copy">
-          <p>© 2007 – 2026 Enigma Artesanías y Accesorios</p>
+          {home && (
+            <p className="ft-pay">Transferencia bancaria · Billeteras digitales</p>
+          )}
+          <p>© 2007 – {new Date().getFullYear()} Enigma Artesanías y Accesorios</p>
           <p>Diseñado por Aldo Magallanes</p>
         </div>
 

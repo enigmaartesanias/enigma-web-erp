@@ -3,7 +3,8 @@ import Slider from 'react-slick';
 import 'slick-carousel/slick/slick.css';
 import 'slick-carousel/slick/slick-theme.css';
 import { supabase } from '../supabaseClient';
-import { esPortafolio } from '../utils/webPublic';
+import { esPortafolio, disponibilidadProducto } from '../utils/webPublic';
+import { formatearTitulo } from '../utils/formatTitulo';
 import { Link } from 'react-router-dom';
 
 // ── Flechas finas (solo escritorio): chevron delgado, sin círculo ni fondo ──
@@ -20,41 +21,101 @@ const Arrow = ({ direction, onClick }) => (
     </button>
 );
 
+const METALES = {
+    COBRE: 'Cobre',
+    ALPACA: 'Alpaca',
+    PLATA: 'Plata',
+    BRONCE: 'Bronce',
+};
+
+const normalizarMetal = (valor) => {
+    const texto = String(valor || '').trim();
+    if (!texto) return '';
+    return METALES[texto.toUpperCase()] || texto.toLocaleLowerCase('es-PE').replace(/(^|\s)([a-záéíóúüñ])/g, (m, sep, letra) => `${sep}${letra.toLocaleUpperCase('es-PE')}`);
+};
+
+const obtenerPrecio = (valor) => {
+    if (valor === null || valor === undefined || valor === '') return null;
+    const numero = Number(valor);
+    return Number.isFinite(numero) && numero > 0 ? numero : null;
+};
+
+const limpiarTitulo = (titulo) => formatearTitulo(titulo)
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 const css = `
-.cs-section{position:relative;overflow:hidden;background:#efe8dc;padding:40px 0 32px;}
+.cs-section{position:relative;overflow:hidden;background:#FAF8F4;padding:52px 0 54px;}
+
+.cs-head{text-align:center;margin-bottom:24px;padding:0 20px;}
+.cs-heading{margin:0;font-family:'Cormorant Garamond',serif;font-size:clamp(31px,7.2vw,40px);font-weight:400;line-height:1.12;letter-spacing:.012em;color:#241C16;}
+.cs-rule{display:block;width:40px;height:1px;background:#A8844C;opacity:.7;margin:13px auto 12px;}
+.cs-sub{margin:0 auto;max-width:330px;font-family:'Inter',sans-serif;font-size:12.5px;font-weight:300;line-height:1.65;letter-spacing:.01em;color:#6E6257;}
+
+.cs-wrap{max-width:1120px;margin:0 auto;padding:0 10px;}
 
 /* Carrusel */
 .cs-slider{position:relative;}
 .cs-slider .slick-slide{height:auto !important;transition:opacity .4s ease;}
 .cs-slider .slick-list{overflow:hidden;}
+.cs-slider .slick-track{display:flex;}
+.cs-slider .slick-slide > div{height:100%;}
+.cs-slide{padding:0 7px;height:100%;}
 
-/* Foto: vertical 4:5, misma proporción que StockGrid (la imagen completa está en el detalle) */
-.cs-img-wrap{width:100%;aspect-ratio:4 / 5;overflow:hidden;border-radius:8px;background:#dfd7c9;box-shadow:0 4px 15px rgba(0,0,0,0.05);}
-.cs-img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s ease;}
-.cs-card:hover .cs-img{transform:scale(1.04);}
+/* Foto: vertical 4:5, misma proporción que la vitrina de stock */
+.cs-img-wrap{width:100%;aspect-ratio:4 / 5;overflow:hidden;border-radius:1px;background:#EFEAE2;}
+@supports not (aspect-ratio: 4 / 5){
+  .cs-img-wrap{height:0;padding-bottom:125%;}
+}
+.cs-img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s cubic-bezier(.22,.61,.36,1);}
+.cs-noimg{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-family:'Inter',sans-serif;font-size:11px;font-weight:300;color:#93877B;}
+.cs-card:hover .cs-img{transform:scale(1.035);}
+.cs-card:focus-visible{outline:1px solid #A8844C;outline-offset:3px;}
 
 /* Texto bajo la foto: alineado a la izquierda */
-.cs-title{margin:12px 0 2px;font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:400;line-height:1.25;letter-spacing:.02em;color:#2a2018;text-align:left;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.cs-price{margin:0;font-family:'Inter',sans-serif;font-size:13px;font-weight:300;letter-spacing:.04em;color:#6b625a;text-align:left;}
+.cs-card-title{margin:12px 0 0;font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:500;line-height:1.22;letter-spacing:.005em;color:#241C16;text-align:left;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .2s ease;}
+.cs-card:hover .cs-card-title{color:#8F6D39;}
+.cs-meta{margin:5px 0 0;font-family:'Inter',sans-serif;font-size:11px;font-weight:400;line-height:1.45;letter-spacing:.01em;color:#6E6257;text-align:left;}
+.cs-price-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:7px 0 0;}
+.cs-price{margin:0;font-family:'Inter',sans-serif;font-size:13px;font-weight:500;line-height:1.3;letter-spacing:.01em;color:#241C16;text-align:left;font-variant-numeric:tabular-nums;}
+.cs-price-old{font-family:'Inter',sans-serif;font-size:11.5px;font-weight:400;line-height:1.3;color:#93877B;text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:#B8AB9C;font-variant-numeric:tabular-nums;}
 
 /* Flechas: ocultas en móvil */
 .cs-arrow{display:none;}
 
 /* Mobile: la foto central destaca y se asoman las vecinas más tenues */
 @media (max-width:768px){
-  .cs-slider .slick-slide:not(.slick-center){opacity:.55;}
+  .cs-slider .slick-slide:not(.slick-center){opacity:.5;}
 }
 
 @media (min-width:769px){
-  .cs-section{padding:48px 0 52px;}
-  /* Se reserva el alto de 2 líneas para alinear precios entre las 4 tarjetas */
-  .cs-title{min-height:2.5em;}
-  .cs-slider-wrap{padding:0 40px;}
-  .cs-arrow{display:flex;align-items:center;justify-content:center;position:absolute;top:38%;transform:translateY(-50%);width:32px;height:48px;padding:0;background:transparent;border:0;cursor:pointer;color:#5f5247;transition:color .2s ease;z-index:5;}
-  .cs-arrow:hover{color:#c8964a;}
-  .cs-arrow-prev{left:-36px;}
-  .cs-arrow-next{right:-36px;}
+  .cs-section{padding:72px 0 76px;}
+  .cs-head{margin-bottom:32px;}
+  .cs-wrap{padding:0 46px;}
+  .cs-slider-wrap{padding:0 6px;}
+  .cs-card-title{font-size:21px;min-height:2.46em;}
+  .cs-meta{font-size:11.5px;}
+  .cs-price{font-size:14px;}
+  .cs-arrow{display:flex;align-items:center;justify-content:center;position:absolute;top:36%;transform:translateY(-50%);width:34px;height:48px;padding:0;background:transparent;border:0;cursor:pointer;color:#6E6257;transition:color .2s ease;z-index:5;}
+  .cs-arrow:hover{color:#A8844C;}
+  .cs-arrow:focus-visible{outline:1px solid #A8844C;outline-offset:2px;}
+  .cs-arrow-prev{left:-38px;}
+  .cs-arrow-next{right:-38px;}
+}
+
+@media (max-width:374px){
+  .cs-slide{padding:0 5px;}
+  .cs-card-title{font-size:19px;}
+}
+
+@media (hover:none){
+  .cs-card:hover .cs-img{transform:none;}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .cs-img,.cs-card-title,.cs-arrow{transition:none;}
+  .cs-card:hover .cs-img{transform:none;}
 }
 `;
 
@@ -65,9 +126,11 @@ const CategoriaShowcase = () => {
 
     // ── Fetch — NO TOCAR ──
     useEffect(() => {
-        async function fetchProductos() {
+        let activo = true;
+
+        async function fetchProductos(mostrarCarga = true) {
             try {
-                setLoading(true);
+                if (mostrarCarga) setLoading(true);
                 setError(null);
                 const { data, error } = await supabase
                     .from('productos')
@@ -76,24 +139,36 @@ const CategoriaShowcase = () => {
                     .eq('is_novedoso', true)
                     .order('created_at', { ascending: false });
                 if (error) throw error;
+                if (!activo) return;
                 setProductos((data || []).filter(esPortafolio));
             } catch (err) {
                 console.error('Error al cargar productos:', err.message);
+                if (!activo) return;
                 setError('No se pudieron cargar los productos.');
             } finally {
-                setLoading(false);
+                if (mostrarCarga && activo) setLoading(false);
             }
         }
-        fetchProductos();
+
+        fetchProductos(true);
+
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') fetchProductos(false);
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            activo = false;
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
     }, []);
 
     const settings = {
-        infinite: true,
-        speed: 500,
+        infinite: productos.length > 4,
+        speed: 450,
         slidesToShow: 4,
         slidesToScroll: 1,
-        autoplay: true,
-        autoplaySpeed: 4000,
+        autoplay: false,
         draggable: true,
         swipe: true,
         dots: false,
@@ -106,16 +181,15 @@ const CategoriaShowcase = () => {
                 settings: {
                     slidesToShow: 1,
                     slidesToScroll: 1,
-                    infinite: true,
+                    infinite: productos.length > 1,
                     draggable: true,
                     swipe: true,
                     arrows: false,
                     dots: false,
                     // Foto central con un pedazo de la anterior y la siguiente
                     centerMode: true,
-                    centerPadding: '34px',
-                    autoplay: true,
-                    autoplaySpeed: 4000,
+                    centerPadding: '32px',
+                    autoplay: false,
                 },
             },
         ],
@@ -123,15 +197,18 @@ const CategoriaShowcase = () => {
 
     if (loading) {
         return (
-            <section className="py-16" style={{ background: '#efe8dc' }}>
-                <div className="container mx-auto px-4">
-                    <div className="animate-pulse text-center">
-                        <div className="h-6 bg-stone-300 rounded w-48 mx-auto mb-4"></div>
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                            {[1, 2, 3, 4].map(i => (
-                                <div key={i} className="bg-stone-200 rounded h-56"></div>
-                            ))}
-                        </div>
+            <section className="cs-section" aria-label="Creaciones del momento">
+                <style>{css}</style>
+                <div className="cs-head">
+                    <h2 className="cs-heading">Creaciones del Momento</h2>
+                    <span className="cs-rule" aria-hidden="true" />
+                    <p className="cs-sub">Destacadas del taller y piezas a pedido.</p>
+                </div>
+                <div className="cs-wrap">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-pulse" aria-hidden="true">
+                        {[1, 2, 3].map((item) => (
+                            <div key={item} style={{ background: '#EFEAE2', aspectRatio: '4 / 5' }} />
+                        ))}
                     </div>
                 </div>
             </section>
@@ -140,11 +217,12 @@ const CategoriaShowcase = () => {
 
     if (error) {
         return (
-            <section className="py-16" style={{ background: '#efe8dc' }}>
-                <div className="container mx-auto px-4 text-center">
-                    <p style={{ color: '#78716c', fontFamily: "'Inter', sans-serif", fontSize: '12px' }}>
-                        {error}
-                    </p>
+            <section className="cs-section" aria-label="Creaciones del momento">
+                <style>{css}</style>
+                <div className="cs-head">
+                    <h2 className="cs-heading">Creaciones del Momento</h2>
+                    <span className="cs-rule" aria-hidden="true" />
+                    <p className="cs-sub" role="status">{error}</p>
                 </div>
             </section>
         );
@@ -153,68 +231,67 @@ const CategoriaShowcase = () => {
     if (productos.length === 0) return null;
 
     return (
-        <section className="cs-section">
+        <section className="cs-section" aria-label="Creaciones del momento">
             <style>{css}</style>
 
-            {/* Sutil textura de puntos oscuros para fondo claro */}
-            <div
-                className="absolute inset-0 opacity-5 pointer-events-none"
-                style={{
-                    backgroundImage: 'radial-gradient(rgba(0,0,0,0.2) 1px, transparent 1px)',
-                    backgroundSize: '24px 24px',
-                }}
-            />
+            <div className="cs-head">
+                <h2 className="cs-heading">Creaciones del Momento</h2>
+                <span className="cs-rule" aria-hidden="true" />
+                <p className="cs-sub">Destacadas del taller y piezas a pedido.</p>
+            </div>
 
-            <div className="container mx-auto px-3 relative z-10">
-
-                {/* ── Título (mismo estilo que Colecciones Artesanales / Piezas Disponibles) ── */}
-                <div className="text-center" style={{ marginBottom: '20px' }}>
-                    <h2 style={{
-                        fontFamily: "'Cormorant Garamond', serif",
-                        fontSize: 'clamp(34px, 4.5vw, 34px)',
-                        fontWeight: '300',
-                        color: '#2a2018',
-                        letterSpacing: '0.04em',
-                        margin: '0 0 8px',
-                    }}>
-                        Creaciones del Momento
-                    </h2>
-                    <div style={{
-                        width: '30px',
-                        height: '1px',
-                        background: '#c8964a',
-                        opacity: 0.6,
-                        margin: '0 auto',
-                    }} />
-                </div>
-
-                {/* ── Carrusel ── */}
+            <div className="cs-wrap">
                 <div className="cs-slider-wrap w-full mx-auto">
                     <div className="cs-slider">
                         <Slider {...settings}>
-                            {productos.map((producto) => (
-                                <div key={producto.id} className="px-1.5 md:px-3">
-                                    <Link to={`/producto/${producto.id}`} className="cs-card block pb-1">
-                                        <div className="cs-img-wrap">
-                                            <img
-                                                src={producto.imagen_principal_url}
-                                                alt={producto.titulo}
-                                                className="cs-img"
-                                            />
-                                        </div>
+                            {productos.map((producto) => {
+                                const titulo = limpiarTitulo(producto.titulo);
+                                const disponibilidad = disponibilidadProducto(producto);
+                                const disponible = disponibilidad.tipo === 'stock';
+                                const estado = disponibilidad.label;
+                                const metal = normalizarMetal(producto.material);
+                                const meta = [estado, metal].filter(Boolean).join(' · ');
 
-                                        <p className="cs-title">{producto.titulo}</p>
+                                const precioRegular = obtenerPrecio(producto.precio_local) ?? obtenerPrecio(producto.precio);
+                                const precioOferta = obtenerPrecio(producto.price_offer);
+                                const tieneDescuento = Boolean(precioRegular && precioOferta && precioOferta < precioRegular);
+                                const precioVisible = tieneDescuento ? precioOferta : precioRegular;
+                                const prefijo = !disponible && precioVisible ? 'Desde ' : '';
 
-                                        <p className="cs-price">
-                                            Desde S/ {Number(producto.precio)}
-                                        </p>
-                                    </Link>
-                                </div>
-                            ))}
+                                return (
+                                    <div key={producto.id} className="cs-slide">
+                                        <Link to={`/producto/${producto.id}`} className="cs-card block">
+                                            <div className="cs-img-wrap">
+                                                {producto.imagen_principal_url ? (
+                                                    <img
+                                                        src={producto.imagen_principal_url}
+                                                        alt={titulo}
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                        className="cs-img"
+                                                    />
+                                                ) : (
+                                                    <span className="cs-noimg">Sin fotografía</span>
+                                                )}
+                                            </div>
+
+                                            <p className="cs-card-title">{titulo}</p>
+                                            {meta && <p className="cs-meta">{meta}</p>}
+                                            <div className="cs-price-row">
+                                                <p className="cs-price">
+                                                    {precioVisible ? `${prefijo}S/ ${precioVisible.toFixed(2)}` : 'Precio a consultar'}
+                                                </p>
+                                                {tieneDescuento && (
+                                                    <span className="cs-price-old">S/ {precioRegular.toFixed(2)}</span>
+                                                )}
+                                            </div>
+                                        </Link>
+                                    </div>
+                                );
+                            })}
                         </Slider>
                     </div>
                 </div>
-
             </div>
         </section>
     );

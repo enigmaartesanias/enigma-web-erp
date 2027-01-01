@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, Share2, NotebookPen, FileText } from 'lucide-react';
+import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, NotebookPen, FileText } from 'lucide-react';
 
 import logoBlanco from '../assets/logo-blanco.png';
 
@@ -76,13 +76,6 @@ const AdminPanel = () => {
       desc: 'Gestiona las imágenes de la colección privada.',
       icon: Star,
       accent: '#FBBF24'
-    },
-    {
-      to: '/compartir-precios',
-      title: 'Compartir Pieza',
-      desc: 'Envía una pieza con imagen, título y enlace al cliente.',
-      icon: Share2,
-      accent: '#38BDF8'
     },
     {
       to: '/admin/bitacora',

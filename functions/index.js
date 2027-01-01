@@ -103,60 +103,6 @@ const generateFallbackHtml = (meta) => `
 </body>
 </html>`;
 
-export const shareProduct = onRequest({ cors: true, invoker: "public" }, async (req, res) => {
-  try {
-    // Extraer el ID desde query o desde el path
-    let id = req.query.id;
-    
-    if (!id) {
-      const pathParts = req.path.split('/').filter(Boolean);
-      id = pathParts[pathParts.length - 1]; // Toma el último segmento
-    }
-
-    if (!id || id === 'producto' || id === 'product') {
-      return res.status(400).send("Falta el ID del producto en la URL o es inválido");
-    }
-
-    // Consultar el producto en Supabase
-    const { data: producto, error } = await supabase
-      .from('productos')
-      .select('id, titulo, precio, precio_local, imagen_principal_url, descripcion')
-      .eq('id', id)
-      .single();
-
-    if (error || !producto) {
-      return res.status(404).send("Producto no encontrado");
-    }
-
-    const descRaw = producto.descripcion || '';
-    const description = descRaw
-      .replace(/Desde\s+S\/\.?\s*[\d.,]+\s*PEN\.?/gi, '')
-      .replace(/\s{2,}/g, ' ')
-      .trim()
-      .substring(0, 150) || 'Pieza personalizada hecha a pedido. Joyería de autor | Enigma Artesanías.';
-    
-    const meta = {
-      title: `${producto.titulo} | Enigma Joyería de Autor`,
-      description,
-      image: `https://artesaniasenigma.com/api/og-image?id=${producto.id}`,
-      url: `https://artesaniasenigma.com/producto/${producto.id}`
-    };
-
-    let template = getTemplate();
-    let html = template ? injectMetaTags(template, meta) : generateFallbackHtml(meta);
-
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    // Permitir cache público para acelerar la carga en redes sociales (WhatsApp/FB), 
-    // pero con s-maxage para refrescar si cambia.
-    res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=86400");
-    return res.status(200).send(html);
-
-  } catch (err) {
-    console.error("Error en la función shareProduct:", err);
-    return res.status(500).send("Error interno del servidor");
-  }
-});
-
 export const ogImage = onRequest({ cors: true, invoker: "public", memory: "512MiB" }, async (req, res) => {
   try {
     const id = req.query.id;

@@ -13,7 +13,6 @@ import VideoShorts from './pages/VideoShorts';
 import ElTaller from './pages/ElTaller/ElTaller';
 import ProductGridPage from './pages/ProductGridPage';
 import DashboardMaster from './pages/DashboardMaster';
-import CompartirPrecios from './pages/CompartirPrecios';
 import ColeccionCobre from './pages/ColeccionCobre';
 import StockPage from './pages/StockPage';
 import AccesiblesPage from './pages/AccesiblesPage';
@@ -51,7 +50,6 @@ import Cotizacion from './components/Cotizacion';
 import InventarioHome from './modules/inventario/pages/InventarioHome';
 import Produccion from './modules/inventario/pages/Produccion';
 import ProduccionReporte from './modules/inventario/pages/ProduccionReporte';
-import ManualProduccion from './modules/inventario/pages/ManualProduccion';
 import Ventas from './modules/inventario/pages/Ventas';
 import Catalogo from './modules/inventario/pages/Catalogo';
 import Compras from './modules/inventario/pages/Compras';
@@ -104,7 +102,6 @@ const MainContent = () => {
         location.pathname.startsWith('/producto-form') ||
         location.pathname.startsWith('/cotizador') ||
         location.pathname.startsWith('/stock-inicial') ||
-        location.pathname.startsWith('/compartir-precios') ||
         location.pathname.startsWith('/dashboard-master') ||
         location.pathname.startsWith('/terminal') ||
         location.pathname.startsWith('/dashboard');
@@ -138,7 +135,6 @@ const MainContent = () => {
                 <Route path="/login" element={<Login />} />
 
                 <Route path="/dashboard-master" element={<PrivateRoute><DashboardMaster /></PrivateRoute>} />
-                <Route path="/compartir-precios" element={<PrivateRoute><CompartirPrecios /></PrivateRoute>} />
 
                 <Route path="/admin" element={<PrivateRoute><AdminPanel /></PrivateRoute>} />
                 <Route path="/admin/carrusel" element={<PrivateRoute><CarouselAdmin /></PrivateRoute>} />
@@ -153,7 +149,6 @@ const MainContent = () => {
                 <Route path="/admin/cotizacion" element={<PrivateRoute><Cotizacion /></PrivateRoute>} />
                 <Route path="/inventario-home" element={<PrivateRoute><InventarioHome /></PrivateRoute>} />
                 <Route path="/produccion" element={<PrivateRoute><Produccion /></PrivateRoute>} />
-                <Route path="/produccion/manual" element={<PrivateRoute><ManualProduccion /></PrivateRoute>} />
                 <Route path="/produccion-reporte" element={<PrivateRoute><ProduccionReporte /></PrivateRoute>} />
                 <Route path="/ventas" element={<PrivateRoute><Ventas /></PrivateRoute>} />
                 <Route path="/catalogo-inventario" element={<PrivateRoute><Catalogo /></PrivateRoute>} />

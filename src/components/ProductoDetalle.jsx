@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Share2, Check } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { esVisibleEnWeb, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
@@ -26,8 +25,6 @@ const UI_TEXT = {
         sinRelacionados: 'No hay productos relacionados para mostrar.',
         precioConsultar: 'Precio a consultar',
         oferta: 'Oferta especial',
-        compartir: 'Compartir',
-        enlaceCopiado: 'Enlace copiado',
     },
 };
 
@@ -59,7 +56,6 @@ const ProductoDetalle = () => {
     const [currentSlide, setCurrentSlide] = useState(0);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalImageUrl, setModalImageUrl] = useState('');
-    const [copiado, setCopiado] = useState(false);
 
     const t = UI_TEXT.es;
 
@@ -70,57 +66,6 @@ const ProductoDetalle = () => {
     const closeModal = () => {
         setIsModalOpen(false);
         setModalImageUrl('');
-    };
-
-    // ── Compartir producto ──
-    // Móvil: abre el menú nativo de compartir. Escritorio: copia el enlace.
-    const handleCompartir = async () => {
-        const url = window.location.href;
-        const shareData = {
-            title: producto?.titulo || 'Enigma Artesanías',
-            text: `${producto?.titulo || 'Pieza'} | Enigma Artesanías`,
-            url,
-        };
-
-        if (navigator.share) {
-            try {
-                await navigator.share(shareData);
-                return;
-            } catch (err) {
-                if (err.name === 'AbortError') return; // el usuario cerró el menú
-            }
-        }
-
-        try {
-            await navigator.clipboard.writeText(url);
-        } catch {
-            const temp = document.createElement('textarea');
-            temp.value = url;
-            temp.style.position = 'fixed';
-            temp.style.opacity = '0';
-            document.body.appendChild(temp);
-            temp.select();
-            document.execCommand('copy');
-            document.body.removeChild(temp);
-        }
-
-        setCopiado(true);
-        setTimeout(() => setCopiado(false), 2200);
-    };
-
-    const emitirPrecioRegion = (reg, prod) => {
-        if (!prod) return;
-        window.dispatchEvent(new CustomEvent('enigma:region-precio', {
-            detail: {
-                producto: {
-                    id: prod.id,
-                    titulo: prod.titulo,
-                    precio: prod.precio,
-                    precio_local: prod.precio_local,
-                    imagen_principal_url: prod.imagen_principal_url,
-                },
-            },
-        }));
     };
 
     // ── Fetch Producto ──
@@ -148,7 +93,6 @@ const ProductoDetalle = () => {
             } else {
                 setProducto(data);
                 setCurrentSlide(0);
-                emitirPrecioRegion('peru', data);
             }
 
             if (mostrarCarga) setLoading(false);
@@ -423,8 +367,8 @@ const ProductoDetalle = () => {
                 {/* ── Información del producto ── */}
                 <div className="py-2 mb-8 space-y-8 text-left">
 
-                    {/* 1. Título + Compartir */}
-                    <div className="flex items-start justify-between gap-3">
+                    {/* 1. Título */}
+                    <div>
                         <h1
                             style={{
                                 fontFamily: "'Cormorant Garamond', serif",
@@ -438,37 +382,6 @@ const ProductoDetalle = () => {
                         >
                             {formatearTitulo(producto.titulo)}
                         </h1>
-
-                        <button
-                            type="button"
-                            onClick={handleCompartir}
-                            aria-label="Compartir este producto"
-                            aria-live="polite"
-                            className="shrink-0 inline-flex items-center gap-1.5 mt-2 text-stone-400 hover:text-stone-800 transition-colors"
-                            style={{
-                                background: 'transparent',
-                                border: 'none',
-                                padding: '4px 0',
-                                cursor: 'pointer',
-                                fontFamily: "'Inter', sans-serif",
-                                fontSize: '10px',
-                                fontWeight: '400',
-                                letterSpacing: '0.2em',
-                                textTransform: 'uppercase',
-                            }}
-                        >
-                            {copiado ? (
-                                <>
-                                    <Check size={14} strokeWidth={1.5} aria-hidden="true" />
-                                    {t.enlaceCopiado}
-                                </>
-                            ) : (
-                                <>
-                                    <Share2 size={14} strokeWidth={1.5} aria-hidden="true" />
-                                    {t.compartir}
-                                </>
-                            )}
-                        </button>
                     </div>
 
                     {/* 2. Bloque de Precio con soporte de Oferta (Oferta arriba destacada, precio regular abajo tachado) */}

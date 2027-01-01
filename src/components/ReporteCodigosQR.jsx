@@ -26,23 +26,39 @@ const splitCodeForLabel = (code) => {
     return [parts.slice(0, mid).join('-'), parts.slice(mid).join('-')];
 };
 
-// Guía de corte tipo "cintura de avispa" en SVG
-const CutGuide = ({ totalWidth = 50, totalHeight = 11.4, faceWidth = 12, waistInset = 1.2, waistFlatHalf = 2, curveSpread = 5 }) => {
-    const bridgeStart = faceWidth;
-    const bridgeEnd = totalWidth - faceWidth;
-    const mid = totalWidth / 2;
-    const waistLeftX = mid - waistFlatHalf;
-    const waistRightX = mid + waistFlatHalf;
-    const c1 = bridgeStart + curveSpread;
-    const c2 = bridgeEnd - curveSpread;
+// Etiqueta "mancuerna" 43x11.4mm: cara QR 20mm + puente plegable 3mm + cara texto 20mm
+const LABEL = {
+    totalWidth: 43,
+    totalHeight: 11.4,
+    faceWidth: 20,
+    bridgeWidth: 3,
+    waistInset: 1.2,
+};
+
+// Configuración por hoja física: columnas, filas por página y separación vertical
+const PAPER_CONFIG = {
+    A6: { label: 'Mini A6', dims: '105×148 mm', width: 105, height: 148, margin: 4, cols: 1, rowsPerPage: 8, rowGap: 4.5 },
+    A5: { label: 'Hoja A5', dims: '148×210 mm', width: 148, height: 210, margin: 4, cols: 2, rowsPerPage: 12, rowGap: 5 },
+    A4: { label: 'Hoja A4', dims: '210×297 mm', width: 210, height: 297, margin: 8, cols: 3, rowsPerPage: 16, rowGap: 5 },
+};
+
+// Guía de corte con cintura suave sobre el puente + línea de doblez al centro
+const CutGuide = () => {
+    const { totalWidth, totalHeight, faceWidth, bridgeWidth, waistInset } = LABEL;
+    const bridgeEnd = faceWidth + bridgeWidth;
+    const mid = faceWidth + bridgeWidth / 2;
     const bottomWaist = totalHeight - waistInset;
-    const d = `M0,0 L${bridgeStart},0 C${c1},0 ${c1},${waistInset} ${waistLeftX},${waistInset} ` +
-        `L${waistRightX},${waistInset} C${c2},${waistInset} ${c2},0 ${bridgeEnd},0 L${totalWidth},0 ` +
-        `L${totalWidth},${totalHeight} L${bridgeEnd},${totalHeight} C${c2},${totalHeight} ${c2},${bottomWaist} ${waistRightX},${bottomWaist} ` +
-        `L${waistLeftX},${bottomWaist} C${c1},${bottomWaist} ${c1},${totalHeight} ${bridgeStart},${totalHeight} L0,${totalHeight} Z`;
+    const d = `M0,0 L${faceWidth},0 ` +
+        `C${faceWidth + 0.6},0 ${mid - 0.5},${waistInset} ${mid},${waistInset} ` +
+        `C${mid + 0.5},${waistInset} ${bridgeEnd - 0.6},0 ${bridgeEnd},0 ` +
+        `L${totalWidth},0 L${totalWidth},${totalHeight} L${bridgeEnd},${totalHeight} ` +
+        `C${bridgeEnd - 0.6},${totalHeight} ${mid + 0.5},${bottomWaist} ${mid},${bottomWaist} ` +
+        `C${mid - 0.5},${bottomWaist} ${faceWidth + 0.6},${totalHeight} ${faceWidth},${totalHeight} ` +
+        `L0,${totalHeight} Z`;
     return (
         <svg className="cut-guide" viewBox={`0 0 ${totalWidth} ${totalHeight}`} preserveAspectRatio="none">
             <path d={d} fill="none" stroke="#444" strokeWidth="0.2" />
+            <line x1={mid} y1={waistInset} x2={mid} y2={bottomWaist} stroke="#999" strokeWidth="0.12" strokeDasharray="0.5 0.5" />
         </svg>
     );
 };
@@ -59,10 +75,9 @@ const ReporteCodigosQR = () => {
     const [showBatchModal, setShowBatchModal] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
 
-    // Tamaño de hoja y modo de etiqueta
-    const [paperSize, setPaperSize] = useState('A6');
-    // 'standard' = etiqueta dumbbell actual; 'cinta' = tarjeta vertical para anillos/aretes con espacio para cinta
-    const [labelMode, setLabelMode] = useState('standard');
+    // Tamaño de hoja física (A5 por defecto para impresión)
+    const [paperSize, setPaperSize] = useState('A5');
+    const paper = PAPER_CONFIG[paperSize];
 
     const printRef = useRef(null);
 
@@ -174,45 +189,26 @@ const ReporteCodigosQR = () => {
         return Number(precio).toFixed(2);
     };
 
-    // Generador de filas adaptativo según el tamaño de papel seleccionado
-    const generateRows = () => {
-        let rows = [];
-        // En A6 (Vertical) entra 1 etiqueta por fila. En A4 entran 3 etiquetas horizontales.
-        const maxLabelsPerRow = paperSize === 'A6' ? 1 : 3;
-
+    // Genera filas según las columnas del papel y las reparte en páginas exactas
+    const generatePages = () => {
+        const rows = [];
         selectedProductsData.forEach(prod => {
             let labelsLeft = printQuantities[prod.id] || 10;
             while (labelsLeft > 0) {
-                const labelsInThisRow = Math.min(labelsLeft, maxLabelsPerRow);
+                const labelsInThisRow = Math.min(labelsLeft, paper.cols);
                 rows.push({ data: prod, labelCount: labelsInThisRow });
                 labelsLeft -= labelsInThisRow;
             }
         });
-        return rows;
-    };
 
-    // Modo cinta: etiquetas verticales 32x55mm, 2 por fila en A6 y 5 en A4.
-    const generateCintaPages = () => {
-        const items = [];
-        selectedProductsData.forEach(prod => {
-            const qty = printQuantities[prod.id] || 10;
-            for (let i = 0; i < qty; i += 1) items.push(prod);
-        });
-
-        const maxPerRow = paperSize === 'A6' ? 2 : 5;
-        const rowsPerPage = paperSize === 'A6' ? 2 : 4;
-        const rows = [];
-        for (let i = 0; i < items.length; i += maxPerRow) {
-            rows.push(items.slice(i, i + maxPerRow));
-        }
         const pages = [];
-        for (let i = 0; i < rows.length; i += rowsPerPage) {
-            pages.push(rows.slice(i, i + rowsPerPage));
+        for (let i = 0; i < rows.length; i += paper.rowsPerPage) {
+            pages.push(rows.slice(i, i + paper.rowsPerPage));
         }
         return pages;
     };
 
-    const cintaPages = labelMode === 'cinta' ? generateCintaPages() : [];
+    const labelPages = generatePages();
 
     return (
         <div className="min-h-screen bg-gray-50 p-4 md:p-8">
@@ -254,19 +250,6 @@ const ReporteCodigosQR = () => {
                         <input type="text" placeholder="Buscar producto..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
                             className="pl-10 pr-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none w-full bg-white shadow-sm" />
                     </div>
-
-                    <button
-                        type="button"
-                        onClick={() => setLabelMode(prev => prev === 'cinta' ? 'standard' : 'cinta')}
-                        className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all shadow-sm shrink-0 ${
-                            labelMode === 'cinta'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                                : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                        }`}
-                        title="Cambiar diseño de etiqueta"
-                    >
-                        {labelMode === 'cinta' ? '🎀 Modo Cinta' : '🏷️ Modo Standard'}
-                    </button>
 
                     <button onClick={handlePrint} disabled={selectedIds.length === 0}
                         className="flex items-center justify-center gap-2 bg-indigo-600 text-white px-6 py-2 rounded-xl hover:bg-indigo-700 transition-all shadow-lg active:scale-95 disabled:bg-gray-300 disabled:shadow-none w-full sm:w-auto shrink-0">
@@ -331,33 +314,9 @@ const ReporteCodigosQR = () => {
 
             {/* VISTA DE IMPRESIÓN */}
             <div className={`print-view-container ${isDownloading ? 'visible-for-capture' : ''}`} ref={printRef}>
-                {labelMode === 'cinta' ? (
-                    cintaPages.map((page, pageIdx) => (
-                        <div key={pageIdx} className="cinta-page">
-                            {page.map((row, rowIdx) => (
-                                <div key={rowIdx} className="cinta-row">
-                                    {row.map((prod, i) => (
-                                        <div key={`${prod.id}-${i}`} className="cinta-label">
-                                            <div className="cinta-qr">
-                                                <QRCode
-                                                    value={prod.codigo_usuario || String(prod.id)}
-                                                    size={56}
-                                                    level="L"
-                                                    style={{ width: '100%', height: '100%' }}
-                                                    viewBox="0 0 256 256"
-                                                />
-                                            </div>
-                                            <div className="cinta-code">{prod.codigo_usuario}</div>
-                                            <div className="cinta-price">S/ {precioEtiqueta(prod)}</div>
-                                        </div>
-                                    ))}
-                                </div>
-                            ))}
-                        </div>
-                    ))
-                ) : (
-                    <div className="print-page-wrapper">
-                        {generateRows().map((row, idx) => {
+                {labelPages.map((page, pageIdx) => (
+                    <div key={pageIdx} className="print-page-wrapper" style={{ gap: `${paper.rowGap}mm` }}>
+                        {page.map((row, idx) => {
                             const [codeLine1, codeLine2] = splitCodeForLabel(row.data.codigo_usuario);
                             return (
                                 <div key={idx} className="label-row">
@@ -368,7 +327,7 @@ const ReporteCodigosQR = () => {
                                         <span className="ref-text-code">{row.data.codigo_usuario}</span>
                                     </div>
 
-                                    {/* BANDERINES (1 en A6 / hasta 3 en A4) */}
+                                    {/* ETIQUETAS DE LA FILA */}
                                     {Array.from({ length: row.labelCount }).map((_, i) => (
                                         <div key={i} className="dumbbell-label">
                                             <CutGuide />
@@ -386,7 +345,7 @@ const ReporteCodigosQR = () => {
                                                 </div>
                                             </div>
 
-                                            {/* Puente/Cintura */}
+                                            {/* Puente plegable de 3 mm */}
                                             <div className="label-bridge" />
 
                                             {/* Cara B: Código + Precio */}
@@ -405,7 +364,7 @@ const ReporteCodigosQR = () => {
                             );
                         })}
                     </div>
-                )}
+                ))}
             </div>
 
             {/* Modal Configuración */}
@@ -422,37 +381,13 @@ const ReporteCodigosQR = () => {
 
                         <div className="p-4 sm:p-6 space-y-5">
 
-                            {/* Selector de Diseño de Etiqueta */}
-                            <div>
-                                <label className="block text-xs font-black text-gray-400 uppercase tracking-wider mb-2">
-                                    Diseño de Etiqueta
-                                </label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setLabelMode('standard')}
-                                        className={`py-2 px-3 rounded-xl font-bold text-xs border transition-all ${labelMode === 'standard'
-                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
-                                            }`}
-                                    >
-                                        🏷️ Standard
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setLabelMode('cinta')}
-                                        className={`py-2 px-3 rounded-xl font-bold text-xs border transition-all ${labelMode === 'cinta'
-                                                ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
-                                            }`}
-                                    >
-                                        🎀 Cinta
-                                    </button>
-                                </div>
-                                <p className="mt-2 text-[10px] text-gray-500 leading-snug">
-                                    {labelMode === 'cinta'
-                                        ? 'Etiqueta vertical 32×55 mm con QR de 16 mm, código y precio sutil. Deja espacio arriba y abajo para amarrar la cinta.'
-                                        : 'Etiqueta dumbbell actual con guía de corte.'}
+                            {/* Info del diseño actual */}
+                            <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3">
+                                <p className="text-[11px] text-indigo-800 font-semibold leading-snug">
+                                    Etiqueta adhesiva 43×11.4 mm · puente plegable de 3 mm
+                                </p>
+                                <p className="mt-1 text-[10px] text-gray-500 leading-snug">
+                                    QR discreto de 9.8 mm, código y precio. Incluye guía de corte y línea de doblez punteada al centro del puente.
                                 </p>
                             </div>
 
@@ -461,28 +396,27 @@ const ReporteCodigosQR = () => {
                                 <label className="block text-xs font-black text-gray-400 uppercase tracking-wider mb-2">
                                     Tamaño de Papel Físico
                                 </label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaperSize('A6')}
-                                        className={`py-2 px-3 rounded-xl font-bold text-xs border transition-all ${paperSize === 'A6'
-                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
-                                            }`}
-                                    >
-                                        📄 Mini A6 (105x148mm)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaperSize('A4')}
-                                        className={`py-2 px-3 rounded-xl font-bold text-xs border transition-all ${paperSize === 'A4'
-                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
-                                            }`}
-                                    >
-                                        📜 Hoja A4 (210x297mm)
-                                    </button>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {Object.entries(PAPER_CONFIG).map(([key, cfg]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => setPaperSize(key)}
+                                            className={`py-2 px-1.5 rounded-xl font-bold text-[11px] border transition-all leading-tight ${paperSize === key
+                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                                    : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                                                }`}
+                                        >
+                                            <span className="block">{cfg.label}</span>
+                                            <span className={`block text-[9px] font-medium ${paperSize === key ? 'text-indigo-100' : 'text-gray-400'}`}>
+                                                {cfg.dims}
+                                            </span>
+                                        </button>
+                                    ))}
                                 </div>
+                                <p className="mt-2 text-[10px] text-gray-500 leading-snug">
+                                    Al imprimir, elegí el <strong>mismo tamaño de papel</strong> en la impresora y escala <strong>Tamaño real (100 %)</strong>. Así no se agranda ni se corre a otra hoja.
+                                </p>
                             </div>
 
                             <div>
@@ -530,7 +464,7 @@ const ReporteCodigosQR = () => {
                 </div>
             )}
 
-            {/* ESTILOS CSS ADAPTATIVOS A4 / A6 */}
+            {/* ESTILOS CSS ADAPTATIVOS A6 / A5 / A4 */}
             <style>{`
                 @media screen {
                     .print-view-container { display: none; }
@@ -541,17 +475,21 @@ const ReporteCodigosQR = () => {
                     position: fixed;
                     left: -9999px;
                     top: 0;
-                    width: ${paperSize === 'A6' ? '105mm' : '210mm'};
+                    width: ${paper.width}mm;
                     background: white !important;
                     z-index: -1;
-                    padding: ${paperSize === 'A6' ? '4mm' : '8mm'};
+                    padding: ${paper.margin}mm;
                     box-sizing: border-box;
                 }
 
                 @media print {
                     @page { 
-                        size: ${paperSize === 'A6' ? 'A6 portrait' : 'A4 portrait'}; 
-                        margin: ${paperSize === 'A6' ? '4mm' : '8mm'}; 
+                        size: ${paper.width}mm ${paper.height}mm; 
+                        margin: ${paper.margin}mm; 
+                    }
+                    html, body {
+                        margin: 0 !important;
+                        padding: 0 !important;
                     }
                     body * { 
                         visibility: hidden; 
@@ -571,8 +509,14 @@ const ReporteCodigosQR = () => {
                 .print-page-wrapper {
                     display: flex;
                     flex-direction: column;
-                    gap: 1.5mm;
+                    width: 100%;
                     font-family: system-ui, sans-serif;
+                    page-break-after: always;
+                    break-after: page;
+                }
+                .print-page-wrapper:last-child {
+                    page-break-after: auto;
+                    break-after: auto;
                 }
 
                 .label-row {
@@ -580,10 +524,12 @@ const ReporteCodigosQR = () => {
                     align-items: center;
                     gap: 2mm;
                     page-break-inside: avoid;
+                    break-inside: avoid;
                 }
 
                 .reference-box {
                     width: 14mm;
+                    box-sizing: border-box;
                     display: flex;
                     flex-direction: column;
                     justify-content: center;
@@ -617,8 +563,8 @@ const ReporteCodigosQR = () => {
                     position: relative;
                     display: flex;
                     align-items: center;
-                    width: 50mm;
-                    height: 11.4mm;
+                    width: ${LABEL.totalWidth}mm;
+                    height: ${LABEL.totalHeight}mm;
                     box-sizing: border-box;
                     flex-shrink: 0;
                 }
@@ -634,7 +580,7 @@ const ReporteCodigosQR = () => {
 
                 .label-face {
                     position: relative;
-                    width: 20mm;
+                    width: ${LABEL.faceWidth}mm;
                     height: 100%;
                     display: flex;
                     flex-direction: column;
@@ -648,7 +594,7 @@ const ReporteCodigosQR = () => {
                 .label-back { align-items: flex-end; justify-content: space-between; text-align: center; }
 
                 .qr-wrapper { width: 9.8mm; height: 9.8mm; }
-                .label-bridge { position: relative; width: 10mm; height: 100%; }
+                .label-bridge { position: relative; width: ${LABEL.bridgeWidth}mm; height: 100%; flex-shrink: 0; }
 
                 .code-block {
                     display: flex;
@@ -670,59 +616,6 @@ const ReporteCodigosQR = () => {
                     color: #000;
                     width: 100%;
                     text-align: right;
-                }
-
-                /* ── Modo Cinta: etiqueta vertical 32x55mm ── */
-                .cinta-page {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 3mm;
-                    page-break-after: always;
-                }
-                .cinta-page:last-child {
-                    page-break-after: auto;
-                }
-                .cinta-row {
-                    display: flex;
-                    gap: 3mm;
-                    page-break-inside: avoid;
-                }
-                .cinta-label {
-                    position: relative;
-                    width: 32mm;
-                    height: 55mm;
-                    flex-shrink: 0;
-                    box-sizing: border-box;
-                    border: 0.15mm dashed #cbd5e1;
-                    background: #fff;
-                    padding: 8mm 2mm 6mm;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                }
-                .cinta-qr {
-                    width: 16mm;
-                    height: 16mm;
-                }
-                .cinta-code {
-                    margin-top: 2mm;
-                    font-family: ui-monospace, 'Courier New', monospace;
-                    font-size: 6.5pt;
-                    font-weight: 700;
-                    color: #111;
-                    line-height: 1;
-                    text-align: center;
-                    white-space: nowrap;
-                }
-                .cinta-price {
-                    position: absolute;
-                    right: 2mm;
-                    bottom: 4.5mm;
-                    font-family: Georgia, 'Times New Roman', serif;
-                    font-size: 7pt;
-                    color: #6b7280;
-                    opacity: 0.85;
-                    letter-spacing: 0.02em;
                 }
             `}</style>
         </div>

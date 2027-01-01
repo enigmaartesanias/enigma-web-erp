@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { productosExternosDB } from '../utils/productosExternosNeonClient';
+import { obtenerPrecioVenta } from '../utils/precioVenta';
 import { FaArrowLeft, FaPrint, FaSearch, FaBarcode, FaCheckCircle, FaTimes, FaPlus, FaMinus, FaCalendarDay } from 'react-icons/fa';
 import QRCode from 'react-qr-code';
 import toast, { Toaster } from 'react-hot-toast';
@@ -58,8 +59,10 @@ const ReporteCodigosQR = () => {
     const [showBatchModal, setShowBatchModal] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
 
-    // NUEVO: Estado para alternar entre A6 (Mini) y A4
+    // Tamaño de hoja y modo de etiqueta
     const [paperSize, setPaperSize] = useState('A6');
+    // 'standard' = etiqueta dumbbell actual; 'cinta' = tarjeta vertical para anillos/aretes con espacio para cinta
+    const [labelMode, setLabelMode] = useState('standard');
 
     const printRef = useRef(null);
 
@@ -166,6 +169,11 @@ const ReporteCodigosQR = () => {
 
     const selectedProductsData = productos.filter(p => selectedIds.includes(p.id));
 
+    const precioEtiqueta = (prod) => {
+        const precio = obtenerPrecioVenta(prod) || Number(prod.precio || prod.precio_venta) || 0;
+        return Number(precio).toFixed(2);
+    };
+
     // Generador de filas adaptativo según el tamaño de papel seleccionado
     const generateRows = () => {
         let rows = [];
@@ -182,6 +190,29 @@ const ReporteCodigosQR = () => {
         });
         return rows;
     };
+
+    // Modo cinta: etiquetas verticales 32x55mm, 2 por fila en A6 y 5 en A4.
+    const generateCintaPages = () => {
+        const items = [];
+        selectedProductsData.forEach(prod => {
+            const qty = printQuantities[prod.id] || 10;
+            for (let i = 0; i < qty; i += 1) items.push(prod);
+        });
+
+        const maxPerRow = paperSize === 'A6' ? 2 : 5;
+        const rowsPerPage = paperSize === 'A6' ? 2 : 4;
+        const rows = [];
+        for (let i = 0; i < items.length; i += maxPerRow) {
+            rows.push(items.slice(i, i + maxPerRow));
+        }
+        const pages = [];
+        for (let i = 0; i < rows.length; i += rowsPerPage) {
+            pages.push(rows.slice(i, i + rowsPerPage));
+        }
+        return pages;
+    };
+
+    const cintaPages = labelMode === 'cinta' ? generateCintaPages() : [];
 
     return (
         <div className="min-h-screen bg-gray-50 p-4 md:p-8">
@@ -223,6 +254,19 @@ const ReporteCodigosQR = () => {
                         <input type="text" placeholder="Buscar producto..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
                             className="pl-10 pr-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none w-full bg-white shadow-sm" />
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setLabelMode(prev => prev === 'cinta' ? 'standard' : 'cinta')}
+                        className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all shadow-sm shrink-0 ${
+                            labelMode === 'cinta'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                        }`}
+                        title="Cambiar diseño de etiqueta"
+                    >
+                        {labelMode === 'cinta' ? '🎀 Modo Cinta' : '🏷️ Modo Standard'}
+                    </button>
 
                     <button onClick={handlePrint} disabled={selectedIds.length === 0}
                         className="flex items-center justify-center gap-2 bg-indigo-600 text-white px-6 py-2 rounded-xl hover:bg-indigo-700 transition-all shadow-lg active:scale-95 disabled:bg-gray-300 disabled:shadow-none w-full sm:w-auto shrink-0">
@@ -287,55 +331,81 @@ const ReporteCodigosQR = () => {
 
             {/* VISTA DE IMPRESIÓN */}
             <div className={`print-view-container ${isDownloading ? 'visible-for-capture' : ''}`} ref={printRef}>
-                <div className="print-page-wrapper">
-                    {generateRows().map((row, idx) => {
-                        const [codeLine1, codeLine2] = splitCodeForLabel(row.data.codigo_usuario);
-                        return (
-                            <div key={idx} className="label-row">
-
-                                {/* GUÍA DE REFERENCIA (Izquierda) */}
-                                <div className="reference-box">
-                                    <span className="ref-text-name">{row.data.nombre}</span>
-                                    <span className="ref-text-code">{row.data.codigo_usuario}</span>
-                                </div>
-
-                                {/* BANDERINES (1 en A6 / hasta 3 en A4) */}
-                                {Array.from({ length: row.labelCount }).map((_, i) => (
-                                    <div key={i} className="dumbbell-label">
-                                        <CutGuide />
-
-                                        {/* Cara A: QR */}
-                                        <div className="label-face label-front">
-                                            <div className="qr-wrapper">
+                {labelMode === 'cinta' ? (
+                    cintaPages.map((page, pageIdx) => (
+                        <div key={pageIdx} className="cinta-page">
+                            {page.map((row, rowIdx) => (
+                                <div key={rowIdx} className="cinta-row">
+                                    {row.map((prod, i) => (
+                                        <div key={`${prod.id}-${i}`} className="cinta-label">
+                                            <div className="cinta-qr">
                                                 <QRCode
-                                                    value={row.data.codigo_usuario || String(row.data.id)}
+                                                    value={prod.codigo_usuario || String(prod.id)}
                                                     size={56}
                                                     level="L"
                                                     style={{ width: '100%', height: '100%' }}
                                                     viewBox="0 0 256 256"
                                                 />
                                             </div>
+                                            <div className="cinta-code">{prod.codigo_usuario}</div>
+                                            <div className="cinta-price">S/ {precioEtiqueta(prod)}</div>
                                         </div>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    ))
+                ) : (
+                    <div className="print-page-wrapper">
+                        {generateRows().map((row, idx) => {
+                            const [codeLine1, codeLine2] = splitCodeForLabel(row.data.codigo_usuario);
+                            return (
+                                <div key={idx} className="label-row">
 
-                                        {/* Puente/Cintura */}
-                                        <div className="label-bridge" />
-
-                                        {/* Cara B: Código + Precio */}
-                                        <div className="label-face label-back">
-                                            <div className="code-block">
-                                                <span className="code-line">{codeLine1}</span>
-                                                {codeLine2 && <span className="code-line">{codeLine2}</span>}
-                                            </div>
-                                            <div className="price-tag">
-                                                S/ {row.data.precio || row.data.precio_venta || '0.00'}
-                                            </div>
-                                        </div>
+                                    {/* GUÍA DE REFERENCIA (Izquierda) */}
+                                    <div className="reference-box">
+                                        <span className="ref-text-name">{row.data.nombre}</span>
+                                        <span className="ref-text-code">{row.data.codigo_usuario}</span>
                                     </div>
-                                ))}
-                            </div>
-                        );
-                    })}
-                </div>
+
+                                    {/* BANDERINES (1 en A6 / hasta 3 en A4) */}
+                                    {Array.from({ length: row.labelCount }).map((_, i) => (
+                                        <div key={i} className="dumbbell-label">
+                                            <CutGuide />
+
+                                            {/* Cara A: QR */}
+                                            <div className="label-face label-front">
+                                                <div className="qr-wrapper">
+                                                    <QRCode
+                                                        value={row.data.codigo_usuario || String(row.data.id)}
+                                                        size={56}
+                                                        level="L"
+                                                        style={{ width: '100%', height: '100%' }}
+                                                        viewBox="0 0 256 256"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Puente/Cintura */}
+                                            <div className="label-bridge" />
+
+                                            {/* Cara B: Código + Precio */}
+                                            <div className="label-face label-back">
+                                                <div className="code-block">
+                                                    <span className="code-line">{codeLine1}</span>
+                                                    {codeLine2 && <span className="code-line">{codeLine2}</span>}
+                                                </div>
+                                                <div className="price-tag">
+                                                    S/ {precioEtiqueta(row.data)}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* Modal Configuración */}
@@ -351,6 +421,40 @@ const ReporteCodigosQR = () => {
                         </div>
 
                         <div className="p-4 sm:p-6 space-y-5">
+
+                            {/* Selector de Diseño de Etiqueta */}
+                            <div>
+                                <label className="block text-xs font-black text-gray-400 uppercase tracking-wider mb-2">
+                                    Diseño de Etiqueta
+                                </label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLabelMode('standard')}
+                                        className={`py-2 px-3 rounded-xl font-bold text-xs border transition-all ${labelMode === 'standard'
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                                            }`}
+                                    >
+                                        🏷️ Standard
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setLabelMode('cinta')}
+                                        className={`py-2 px-3 rounded-xl font-bold text-xs border transition-all ${labelMode === 'cinta'
+                                                ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                                            }`}
+                                    >
+                                        🎀 Cinta
+                                    </button>
+                                </div>
+                                <p className="mt-2 text-[10px] text-gray-500 leading-snug">
+                                    {labelMode === 'cinta'
+                                        ? 'Etiqueta vertical 32×55 mm con QR de 16 mm, código y precio sutil. Deja espacio arriba y abajo para amarrar la cinta.'
+                                        : 'Etiqueta dumbbell actual con guía de corte.'}
+                                </p>
+                            </div>
 
                             {/* Selector de Tamaño de Papel */}
                             <div>
@@ -566,6 +670,59 @@ const ReporteCodigosQR = () => {
                     color: #000;
                     width: 100%;
                     text-align: right;
+                }
+
+                /* ── Modo Cinta: etiqueta vertical 32x55mm ── */
+                .cinta-page {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 3mm;
+                    page-break-after: always;
+                }
+                .cinta-page:last-child {
+                    page-break-after: auto;
+                }
+                .cinta-row {
+                    display: flex;
+                    gap: 3mm;
+                    page-break-inside: avoid;
+                }
+                .cinta-label {
+                    position: relative;
+                    width: 32mm;
+                    height: 55mm;
+                    flex-shrink: 0;
+                    box-sizing: border-box;
+                    border: 0.15mm dashed #cbd5e1;
+                    background: #fff;
+                    padding: 8mm 2mm 6mm;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                }
+                .cinta-qr {
+                    width: 16mm;
+                    height: 16mm;
+                }
+                .cinta-code {
+                    margin-top: 2mm;
+                    font-family: ui-monospace, 'Courier New', monospace;
+                    font-size: 6.5pt;
+                    font-weight: 700;
+                    color: #111;
+                    line-height: 1;
+                    text-align: center;
+                    white-space: nowrap;
+                }
+                .cinta-price {
+                    position: absolute;
+                    right: 2mm;
+                    bottom: 4.5mm;
+                    font-family: Georgia, 'Times New Roman', serif;
+                    font-size: 7pt;
+                    color: #6b7280;
+                    opacity: 0.85;
+                    letter-spacing: 0.02em;
                 }
             `}</style>
         </div>

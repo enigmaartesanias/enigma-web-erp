@@ -336,6 +336,9 @@ const ProductoDetalle = () => {
     );
 
     const disponibilidad = disponibilidadProducto(producto);
+    const etiquetaDisponibilidad = disponibilidad.tipo === 'stock'
+        ? `${disponibilidad.cantidad} UND`
+        : 'A PEDIDO';
 
     const buildWhatsAppMessage = () => {
         const nombre = producto.titulo;
@@ -466,20 +469,6 @@ const ProductoDetalle = () => {
                                 </>
                             )}
                         </button>
-                    </div>
-
-                    <div className="flex items-center gap-2 -mt-4">
-                        <span
-                            className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] px-2.5 py-1 rounded-full border ${
-                                disponibilidad.tipo === 'stock'
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                    : disponibilidad.tipo === 'pedido'
-                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                        : 'bg-stone-100 text-stone-600 border-stone-200'
-                            }`}
-                        >
-                            {disponibilidad.label}
-                        </span>
                     </div>
 
                     {/* 2. Bloque de Precio con soporte de Oferta (Oferta arriba destacada, precio regular abajo tachado) */}
@@ -616,6 +605,21 @@ const ProductoDetalle = () => {
                         >
                             {t.notaIgv}
                         </p>
+
+                        <div>
+                            <span
+                                style={{
+                                    fontFamily: "'Inter', sans-serif",
+                                    fontSize: '9px',
+                                    fontWeight: '400',
+                                    letterSpacing: '0.18em',
+                                    textTransform: 'uppercase',
+                                    color: '#8c837a',
+                                }}
+                            >
+                                {etiquetaDisponibilidad}
+                            </span>
+                        </div>
                     </div>
 
                     {/* 3. Detalles de la pieza y Ficha Técnica */}
@@ -750,15 +754,15 @@ const ProductoDetalle = () => {
                         </div>
                     )}
 
-                    {/* 5. Nota: Sobre tu Encargo (sin enlace; el botón de abajo es la vía de contacto) */}
+                    {/* 5. Nota de marca: hecho a mano */}
                     <div
                         style={{
                             backgroundColor: '#faf8f5',
-                            border: '1px solid #ede8e1',
+                            border: '1px solid #e7e1d9',
                             borderRadius: '3px',
-                            padding: '22px 22px',
+                            padding: '20px 22px',
                         }}
-                        className="space-y-3"
+                        className="space-y-2.5"
                     >
                         <p
                             style={{
@@ -767,24 +771,24 @@ const ProductoDetalle = () => {
                                 fontWeight: '600',
                                 letterSpacing: '0.2em',
                                 textTransform: 'uppercase',
-                                color: '#78716c',
+                                color: '#57534e',
                                 margin: 0,
                             }}
                         >
-                            Sobre tu Encargo
+                            Hecho a mano
                         </p>
                         <p
                             style={{
                                 fontFamily: "'Inter', sans-serif",
                                 fontSize: '13px',
-                                fontWeight: '300',
-                                lineHeight: '1.85',
+                                fontWeight: '400',
+                                lineHeight: '1.8',
                                 letterSpacing: '0.01em',
-                                color: '#57534e',
+                                color: '#2f2a26',
                                 margin: 0,
                             }}
                         >
-                            Cada pieza se forja a mano, a tu medida y exclusivamente para ti. Iniciamos con un adelanto y coordinamos contigo el plazo de entrega. Para cualquier variación o diseño personalizado, escríbenos desde el botón de abajo y lo conversamos.
+                            El metal se trabaja con pasión. Cada pieza es única, elaborada a mano con técnicas artesanales y la experiencia de muchos años en el oficio. Si tienes alguna consulta, escríbenos desde el botón de abajo.
                         </p>
                     </div>
 

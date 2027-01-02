@@ -46,7 +46,7 @@ const ProductoForm = () => {
         const { name, value } = e.target;
         setFormData((prev) => ({
             ...prev,
-            [name]: name === 'nombre' ? value.toUpperCase() : value,
+            [name]: value,
         }));
     };
 
@@ -130,8 +130,8 @@ const ProductoForm = () => {
                     </div>
 
                     <div>
-                        <label className={label}>Nombre / modelo *</label>
-                        <input name="nombre" value={formData.nombre} onChange={handleChange} placeholder="Ej: arete flor azul" className={input} />
+                        <label className={label}>Nombre / título *</label>
+                        <input name="nombre" value={formData.nombre} onChange={handleChange} placeholder="Ej: Arete Flor Azul" className={input} />
                     </div>
 
                     <div className="grid grid-cols-3 gap-3">

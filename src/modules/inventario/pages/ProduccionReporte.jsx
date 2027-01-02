@@ -166,14 +166,14 @@ const ProduccionReporte = () => {
             const payload = {
                 metal: itemToEdit.metal,
                 tipo_producto: itemToEdit.tipo_producto,
-                nombre_producto: editFormData.nombre_producto.trim().toUpperCase(),
+                nombre_producto: editFormData.nombre_producto.trim(),
                 cantidad: Number(editFormData.cantidad),
                 costo_materiales: parseFloat(editFormData.costo_materiales) || 0,
                 mano_de_obra: parseFloat(editFormData.mano_de_obra) || 0,
                 costo_herramientas: parseFloat(editFormData.costo_herramientas) || 0,
                 otros_gastos: parseFloat(editFormData.otros_gastos) || 0,
                 estado_produccion: itemToEdit.estado_produccion,
-                observaciones: (editFormData.observaciones || '').toUpperCase(),
+                observaciones: (editFormData.observaciones || '').trim(),
                 codigo_producto: itemToEdit.codigo_producto,
                 fecha_produccion: itemToEdit.fecha_produccion,
                 complejidad: itemToEdit.complejidad || 'Media',
@@ -361,7 +361,7 @@ const ProduccionReporte = () => {
                                         <td className="px-3 py-3 md:py-2 align-middle">
                                             <div className="flex flex-col">
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-[13px] md:text-sm font-bold text-gray-800 uppercase leading-tight">
+                                                    <span className="text-[13px] md:text-sm font-bold text-gray-800 leading-tight">
                                                         {item.nombre_producto || `${item.tipo_producto} – ${normalizeStr(item.metal)}`}
                                                     </span>
                                                 </div>
@@ -471,7 +471,7 @@ const ProduccionReporte = () => {
                                 </div>
                                 <div className="col-span-1">
                                     <label className="text-[10px] uppercase text-gray-400 block font-bold tracking-wider">Producto</label>
-                                    <p className="text-sm font-bold text-gray-800 uppercase">{selectedItem.nombre_producto}</p>
+                                    <p className="text-sm font-bold text-gray-800">{selectedItem.nombre_producto}</p>
                                 </div>
                                 {selectedItem.pedido_id && (
                                     <div className="col-span-2 bg-blue-50/50 p-2 rounded-lg border border-blue-100">
@@ -497,14 +497,14 @@ const ProduccionReporte = () => {
                                 <div><label className="text-[10px] uppercase text-gray-400 block">Costo Total</label><p className="text-xs font-bold text-blue-600">S/ {parseFloat(selectedItem.costo_total_produccion || 0).toFixed(2)}</p></div>
                             </div>
                             {selectedItem.observaciones && (
-                                <div><label className="text-[10px] uppercase text-gray-400 block">Observaciones</label><p className="text-xs italic text-gray-600 uppercase">{selectedItem.observaciones}</p></div>
+                                <div><label className="text-[10px] uppercase text-gray-400 block">Observaciones</label><p className="text-xs italic text-gray-600">{selectedItem.observaciones}</p></div>
                             )}
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* Modal de Edición de Información (INCLUYE NOMBRE_PRODUCTO EN MAYÚSCULAS) */}
+            {/* Modal de edición de información (respeta la capitalización del título) */}
             {showEditModal && itemToEdit && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in" onClick={() => !savingEdit && setShowEditModal(false)}>
                     <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full overflow-hidden" onClick={e => e.stopPropagation()}>
@@ -517,13 +517,13 @@ const ProduccionReporte = () => {
                         </div>
                         <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
                             <div>
-                                <label className="text-[11px] uppercase tracking-wider text-gray-500 mb-1 block font-bold">Detalle / Nombre del Producto *</label>
+                                <label className="text-[11px] uppercase tracking-wider text-gray-500 mb-1 block font-bold">Título del producto *</label>
                                 <input
                                     type="text"
                                     required
                                     value={editFormData.nombre_producto}
-                                    onChange={(e) => setEditFormData({ ...editFormData, nombre_producto: e.target.value.toUpperCase() })}
-                                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs font-bold uppercase focus:ring-2 focus:ring-blue-500 outline-none"
+                                    onChange={(e) => setEditFormData({ ...editFormData, nombre_producto: e.target.value })}
+                                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
                                 />
                             </div>
                             <div>
@@ -578,8 +578,8 @@ const ProduccionReporte = () => {
                                 <textarea
                                     rows="2"
                                     value={editFormData.observaciones}
-                                    onChange={(e) => setEditFormData({ ...editFormData, observaciones: e.target.value.toUpperCase() })}
-                                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs uppercase focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    onChange={(e) => setEditFormData({ ...editFormData, observaciones: e.target.value })}
+                                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none resize-none"
                                     placeholder="Notas de taller..."
                                 ></textarea>
                             </div>

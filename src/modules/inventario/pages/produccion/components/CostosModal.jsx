@@ -1,9 +1,36 @@
-import React from 'react';
-import { FaTimes, FaHammer, FaSpinner, FaCheck, FaExclamationTriangle } from 'react-icons/fa';
-import { MERMAS_DISPONIBLES, MARGEN_PRECIO, REPARTO_UTILIDAD } from '../constantes.js';
+import React, { useEffect, useState } from 'react';
+import {
+    FaTimes,
+    FaHammer,
+    FaSpinner,
+    FaCheck,
+    FaExclamationTriangle,
+    FaChevronDown,
+    FaChevronUp
+} from 'react-icons/fa';
+import { MERMAS_DISPONIBLES, REPARTO_UTILIDAD } from '../constantes.js';
 
-// Número corto para ayudas: 20.00 -> "20", 5.50 -> "5.5", 39.98 -> "39.98"
+// Número corto para etiquetas: 20.00 -> "20", 5.50 -> "5.5", 39.98 -> "39.98"
 const fmtCorto = (n) => String(Number(Number(n || 0).toFixed(2)));
+
+const inputStyle = {
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+    fontSize: '16px',
+    fontWeight: 700,
+    minHeight: '48px'
+};
+
+const labelStyle = {
+    fontSize: '14px',
+    fontWeight: 600,
+    color: '#374151'
+};
+
+const hintStyle = {
+    fontSize: '13px',
+    lineHeight: 1.35
+};
 
 const CostosModal = ({
     isOpen,
@@ -11,15 +38,24 @@ const CostosModal = ({
     costosFormData,
     setCostosFormData,
     calculoAvanzadoLive,
+    destino = 'stock_web',
+    onCambiarDestino,
     loading,
     onClose,
     onConfirm
 }) => {
+    const [mostrarDesglose, setMostrarDesglose] = useState(false);
+
+    useEffect(() => {
+        if (isOpen) setMostrarDesglose(false);
+    }, [isOpen, itemToFinish?.id_produccion]);
+
     if (!isOpen || !itemToFinish) return null;
 
     const cantidad = parseInt(itemToFinish.cantidad, 10) || 1;
     const variasPiezas = cantidad > 1;
-    const nombreProducto = (itemToFinish.nombre_producto || `${itemToFinish.tipo_producto} · ${itemToFinish.metal}`).toUpperCase();
+    const nombreProducto = itemToFinish.nombre_producto
+        || `${itemToFinish.tipo_producto} · ${itemToFinish.metal}`;
     const isValid = calculoAvanzadoLive.isValid;
     const stockOk = calculoAvanzadoLive.stockSuficiente;
     const mermaActual = Number(calculoAvanzadoLive.mermaPorcentaje) || 0;
@@ -36,9 +72,7 @@ const CostosModal = ({
         precioSugeridoUnitario,
         precioSugeridoLote,
         horasPorPieza,
-        horasTotales,
         precioVenta,
-        precioTotal,
         ganancia,
         gananciaTotal,
         margenPct,
@@ -77,81 +111,79 @@ const CostosModal = ({
         { key: 'utilidad', label: 'Utilidad', unit: utilidadUnit, lote: utilidadLote, color: bajoCosto ? '#dc2626' : '#059669' }
     ];
     const pctDelPrecio = (montoUnitario) => (precioVenta > 0 ? (montoUnitario / precioVenta) * 100 : 0);
-    const mostrarBarra = precioVenta > 0 && estadoUtilidad !== 'bajo_costo';
     const repartoFilas = [
         { label: 'Reinversión', pct: REPARTO_UTILIDAD.reinversion, lote: repartoUtilidad.reinversion },
         { label: 'Ahorro', pct: REPARTO_UTILIDAD.ahorro, lote: repartoUtilidad.ahorro },
         { label: 'Retiro', pct: REPARTO_UTILIDAD.retiro, lote: repartoUtilidad.retiro }
     ];
 
-    const inputClass = 'w-full py-1.5 rounded-lg border border-gray-300 font-bold text-sm focus:ring-2 focus:ring-emerald-500 outline-none';
-    const inputStyle = { backgroundColor: '#ffffff', color: '#0f172a' };
+    const destinoActual = destino || 'stock_web';
 
     return (
         <div
-            className="fixed inset-0 flex items-center justify-center p-2 sm:p-4 animate-in fade-in overflow-y-auto"
+            className="fixed inset-0 flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in"
             style={{ zIndex: 70, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
         >
-            <div className="bg-white rounded-2xl shadow-2xl w-full my-auto flex flex-col border border-gray-300 overflow-hidden" style={{ maxWidth: '500px', maxHeight: '90vh' }}>
-                {/* Header compacto */}
+            <div
+                className="bg-white w-full h-[94vh] sm:h-auto sm:max-h-[92vh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col border border-gray-300 overflow-hidden"
+                style={{ maxWidth: '520px' }}
+            >
+                {/* Encabezado */}
                 <div
                     style={{ backgroundColor: '#0f172a', color: '#ffffff' }}
-                    className="px-3 py-2.5 flex justify-between items-start flex-shrink-0"
+                    className="px-4 py-3 flex justify-between items-start gap-3 flex-shrink-0"
                 >
-                    <div className="min-w-0 pr-2">
-                        <span style={{ color: '#34d399', fontSize: '10px' }} className="font-bold uppercase tracking-wider block">
-                            Finalizar Fabricación
+                    <div className="min-w-0">
+                        <span style={{ color: '#34d399', fontSize: '12px', fontWeight: 700, letterSpacing: '0.04em' }} className="block">
+                            Finalizar fabricación
                         </span>
-                        <h3 style={{ color: '#ffffff' }} className="text-sm font-bold tracking-wide uppercase leading-snug mt-0.5 break-words">
+                        <h3 style={{ color: '#ffffff', fontSize: '18px', lineHeight: 1.25 }} className="font-bold mt-0.5 break-words">
                             {nombreProducto}
                         </h3>
-                        <div className="flex flex-wrap gap-1.5 mt-1.5">
-                            <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155', fontSize: '11px' }} className="px-2 py-0.5 border rounded uppercase font-semibold">
+                        <div className="flex flex-wrap gap-2 mt-2">
+                            <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155', fontSize: '12px' }} className="px-2.5 py-1 border rounded-lg font-semibold">
                                 {itemToFinish.metal}
                             </span>
-                            <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155', fontSize: '11px' }} className="px-2 py-0.5 border rounded font-semibold">
+                            <span style={{ backgroundColor: '#1e293b', color: '#f1f5f9', borderColor: '#334155', fontSize: '12px' }} className="px-2.5 py-1 border rounded-lg font-semibold">
                                 {cantidad} {cantidad === 1 ? 'pieza' : 'piezas'}
                             </span>
-                            <span style={{ backgroundColor: '#78350f', color: '#fef3c7', borderColor: '#92400e', fontSize: '11px' }} className="px-2 py-0.5 border rounded font-semibold">
-                                Comp: {itemToFinish.complejidad || 'Normal'}
+                            <span style={{ backgroundColor: '#78350f', color: '#fef3c7', borderColor: '#92400e', fontSize: '12px' }} className="px-2.5 py-1 border rounded-lg font-semibold">
+                                Complejidad: {itemToFinish.complejidad || 'Normal'}
                             </span>
                             {precioBloqueado && (
                                 <span
-                                    style={{ backgroundColor: '#064e3b', color: '#d1fae5', borderColor: '#065f46', fontSize: '11px' }}
-                                    className="px-2 py-0.5 border rounded font-bold"
+                                    style={{ backgroundColor: '#064e3b', color: '#d1fae5', borderColor: '#065f46', fontSize: '12px' }}
+                                    className="px-2.5 py-1 border rounded-lg font-bold"
                                     title="Precio real de la línea del pedido (no editable)"
                                 >
-                                    Precio: S/ {fmtCorto(precioVenta)} c/u{variasPiezas ? ` · S/ ${fmtCorto(precioTotal)} lote` : ''}
+                                    Precio: S/ {fmtCorto(precioVenta)} c/u
                                 </span>
                             )}
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        style={{ color: '#94a3b8' }}
-                        className="hover:text-white p-1 flex-shrink-0"
+                        style={{ color: '#94a3b8', minWidth: '40px', minHeight: '40px' }}
+                        className="hover:text-white flex items-center justify-center flex-shrink-0 rounded-lg"
                         aria-label="Cerrar"
                     >
-                        <FaTimes size={16} />
+                        <FaTimes size={18} />
                     </button>
                 </div>
 
-                {/* Scrollable Body */}
-                <div className="p-3 space-y-2 overflow-y-auto flex-1">
-                    {/* CAMPOS DE TRABAJO REAL */}
-                    <div style={{ backgroundColor: '#f8fafc' }} className="p-2.5 rounded-xl border border-gray-200 space-y-2">
-                        <h4 className="font-bold text-gray-800 uppercase tracking-tight flex items-center gap-1.5" style={{ fontSize: '11px' }}>
-                            <FaHammer className="text-gray-600" size={12} /> Datos de trabajo real
+                {/* Contenido desplazable */}
+                <div className="p-4 space-y-4 overflow-y-auto flex-1">
+                    {/* Datos del trabajo real */}
+                    <div style={{ backgroundColor: '#f8fafc' }} className="p-4 rounded-2xl border border-gray-200 space-y-4">
+                        <h4 style={{ fontSize: '14px' }} className="font-bold text-gray-800 flex items-center gap-2">
+                            <FaHammer className="text-gray-600" size={14} /> Datos del trabajo
                         </h4>
 
-                        <div className="grid grid-cols-2 gap-2 items-start">
+                        <div className="grid grid-cols-2 gap-3 items-start">
                             <div>
-                                <label
-                                    className="block font-semibold text-gray-700 uppercase mb-1"
-                                    style={{ fontSize: '11px' }}
-                                    title="Horas de trabajo por pieza"
-                                >
-                                    Horas c/u *
+                                <label className="block mb-1" style={labelStyle} title="Horas de trabajo por pieza">
+                                    Horas por pieza *
                                 </label>
                                 <div className="relative">
                                     <input
@@ -159,28 +191,24 @@ const CostosModal = ({
                                         value={costosFormData.horas_trabajo_real}
                                         onChange={(e) => setCostosFormData(prev => ({ ...prev, horas_trabajo_real: e.target.value }))}
                                         style={inputStyle}
-                                        className={`${inputClass} pl-2.5 pr-7`}
+                                        className="w-full rounded-xl border border-gray-300 px-3 py-2 pr-8 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                     />
-                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '11px' }}>h</span>
+                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '13px' }}>h</span>
                                 </div>
                             </div>
 
                             <div>
-                                <label
-                                    className="block font-semibold text-gray-700 uppercase mb-1"
-                                    style={{ fontSize: '11px' }}
-                                    title="Piedras, cuero, resina, pigmentos, pátina… por pieza"
-                                >
-                                    Insumos c/u (S/)
+                                <label className="block mb-1" style={labelStyle} title="Piedras, cuero, resina, pigmentos, pátina… por pieza">
+                                    Insumos por pieza (S/)
                                 </label>
                                 <div className="relative">
-                                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '11px' }}>S/</span>
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '13px' }}>S/</span>
                                     <input
                                         type="number" inputMode="decimal" step="0.50" min="0" placeholder="Ej: 30"
                                         value={costosFormData.costo_insumos_extra}
                                         onChange={(e) => setCostosFormData(prev => ({ ...prev, costo_insumos_extra: e.target.value }))}
                                         style={inputStyle}
-                                        className={`${inputClass} pl-8 pr-2.5`}
+                                        className="w-full rounded-xl border border-gray-300 pl-9 pr-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                     />
                                 </div>
                             </div>
@@ -188,81 +216,74 @@ const CostosModal = ({
 
                         {!precioBloqueado && (
                             <div>
-                                <label
-                                    className="block font-semibold text-gray-700 uppercase mb-1"
-                                    style={{ fontSize: '11px' }}
-                                    title={esPedido ? 'Precio real de venta por pieza' : 'Precio de venta por pieza: se guarda en Inventario'}
-                                >
-                                    {esPedido ? 'Precio real (S/) *' : 'Precio venta (S/) *'}
+                                <label className="block mb-1" style={labelStyle} title={esPedido ? 'Precio real de venta por pieza' : 'Precio de venta por pieza'}>
+                                    {esPedido ? 'Precio real por pieza (S/) *' : 'Precio de venta por pieza (S/) *'}
                                 </label>
                                 <div className="relative">
-                                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '11px' }}>S/</span>
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold" style={{ fontSize: '13px' }}>S/</span>
                                     <input
                                         type="number" inputMode="decimal" step="1" min="0" placeholder={esPedido ? 'Precio del pedido' : 'Ej: 90'}
                                         value={costosFormData.precio_venta}
                                         onChange={(e) => setCostosFormData(prev => ({ ...prev, precio_venta: e.target.value }))}
                                         style={inputStyle}
-                                        className={`${inputClass} pl-8 pr-2.5`}
+                                        className="w-full rounded-xl border border-gray-300 pl-9 pr-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                     />
                                 </div>
+                                <p className="mt-1.5 text-gray-600" style={hintStyle}>
+                                    Sugerido según costo: <span className="font-semibold text-gray-800">S/ {precioSugeridoUnitario.toFixed(2)} c/u</span>
+                                    {variasPiezas ? ` · S/ ${precioSugeridoLote.toFixed(2)} lote` : ''}
+                                </p>
                                 {esPedido && (
-                                    <p className="text-gray-500 mt-1 leading-tight" style={{ fontSize: '11px' }}>
-                                        Pedido sin precio registrado · ingresa el precio real
+                                    <p className="text-gray-500 mt-1" style={hintStyle}>
+                                        Pedido sin precio registrado · ingresa el precio real.
                                     </p>
                                 )}
-                                {!esPedido && (
-                                    <p className={`mt-1 leading-tight ${faltaPrecio ? 'text-amber-600 font-semibold' : 'text-gray-500'}`} style={{ fontSize: '11px' }}>
-                                        {faltaPrecio
-                                            ? 'Obligatorio: este precio se guardará en Inventario.'
-                                            : `Se guardará como precio en Inventario${variasPiezas ? ` · S/ ${fmtCorto(precioTotal)} lote` : ''}`}
+                                {faltaPrecio && (
+                                    <p className="mt-1 text-amber-600 font-semibold" style={hintStyle}>
+                                        Ingresa el precio de venta para continuar.
                                     </p>
                                 )}
                             </div>
                         )}
 
-                        {/* Peso total del lote + Merma */}
-                        <div className="grid grid-cols-2 gap-2 items-start">
+                        <div className="grid grid-cols-2 gap-3 items-start">
                             <div>
-                                <div className="flex items-baseline justify-between gap-1 mb-1">
-                                    <label className="font-semibold text-gray-700 uppercase" style={{ fontSize: '11px' }}>
-                                        Peso lote (g)
-                                    </label>
-                                    <span className="text-gray-500 font-normal" style={{ fontSize: '10px' }}>
-                                        S/ {precio100g.toFixed(2)}/100g
-                                    </span>
-                                </div>
+                                <label className="block mb-1" style={labelStyle}>
+                                    Peso del lote (g)
+                                </label>
                                 <input
                                     type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00"
                                     value={costosFormData.peso_material_gramos}
                                     onChange={(e) => setCostosFormData(prev => ({ ...prev, peso_material_gramos: e.target.value }))}
                                     style={inputStyle}
-                                    className={`${inputClass} px-2.5`}
+                                    className="w-full rounded-xl border border-gray-300 px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                 />
                                 {pesoConMerma > 0 && (
-                                    <p className="text-gray-500 mt-1 leading-tight" style={{ fontSize: '11px' }}>
-                                        Consumo: <span className="font-semibold text-gray-700">{pesoConMerma.toFixed(2)} g</span>
-                                        {variasPiezas ? ' (lote, incl. merma)' : ' (incl. merma)'}
+                                    <p className="text-gray-600 mt-1.5" style={hintStyle}>
+                                        Consumo con merma: <span className="font-semibold text-gray-800">{pesoConMerma.toFixed(2)} g</span>
+                                        {' · '}material S/ {precio100g.toFixed(2)}/100 g
                                     </p>
                                 )}
                             </div>
 
                             <div>
-                                <label className="block font-semibold text-gray-700 uppercase mb-1" style={{ fontSize: '11px' }}>
+                                <label className="block mb-1" style={labelStyle}>
                                     Merma
                                 </label>
-                                <div className="flex gap-1.5">
+                                <div className="flex gap-2">
                                     {MERMAS_DISPONIBLES.map((pct) => (
                                         <button
                                             key={pct}
                                             type="button"
                                             onClick={() => setCostosFormData(prev => ({ ...prev, merma_porcentaje: String(pct) }))}
                                             style={{
-                                                fontSize: '12px',
+                                                fontSize: '15px',
+                                                minHeight: '48px',
                                                 backgroundColor: mermaActual === pct ? '#065f46' : '#ffffff',
                                                 color: mermaActual === pct ? '#ffffff' : '#334155',
                                                 borderColor: mermaActual === pct ? '#065f46' : '#cbd5e1'
                                             }}
-                                            className="flex-1 py-1.5 border rounded-lg font-bold"
+                                            className="flex-1 border-2 rounded-xl font-bold"
                                         >
                                             {pct}%
                                         </button>
@@ -271,18 +292,12 @@ const CostosModal = ({
                             </div>
                         </div>
 
-                        {variasPiezas && (
-                            <p className="text-gray-500 leading-tight" style={{ fontSize: '11px' }}>
-                                Lote ({cantidad}):
-                                {horasTotales > 0 ? ` ${fmtCorto(horasTotales)} h` : ''}
-                                {insumosExtra > 0 ? ` · insumos S/ ${fmtCorto(insumosExtra)}` : ''}
-                                {pesoConMerma > 0 ? ` · consumo ${pesoConMerma.toFixed(2)} g` : ''}
-                            </p>
-                        )}
-
                         {!stockOk && (
-                            <div className="flex items-start gap-1 text-red-600" style={{ fontSize: '11px' }}>
-                                <FaExclamationTriangle size={11} className="mt-0.5 flex-shrink-0" />
+                            <div
+                                className="flex items-start gap-2 text-red-700 bg-red-50 border border-red-200 rounded-xl p-3"
+                                style={hintStyle}
+                            >
+                                <FaExclamationTriangle size={14} className="mt-0.5 flex-shrink-0" />
                                 <span>
                                     Stock insuficiente: hay {calculoAvanzadoLive.stockDisponible.toFixed(2)} g y se necesitan {pesoConMerma.toFixed(2)} g. Registra un ingreso en Materiales.
                                 </span>
@@ -290,190 +305,259 @@ const CostosModal = ({
                         )}
                     </div>
 
-                    {/* TARJETA DE CÁLCULO Y DISTRIBUCIÓN */}
-                    <div style={{ backgroundColor: '#ffffff' }} className="rounded-xl p-2.5 border border-gray-200 shadow-sm space-y-2">
-                        <div className="font-bold text-gray-800 uppercase tracking-wider border-b border-gray-100 pb-1 flex justify-between items-center" style={{ fontSize: '11px' }}>
-                            <span>Cálculo en vivo</span>
-                            <span className="text-gray-500 font-semibold normal-case">{cantidad} {cantidad === 1 ? 'pieza' : 'piezas'}</span>
-                        </div>
+                    {/* Resultado principal */}
+                    <div className="rounded-2xl border border-gray-200 shadow-sm p-4 space-y-3 bg-white">
+                        <h4 style={{ fontSize: '14px' }} className="font-bold text-gray-800">Resultado</h4>
 
-                        {/* Tabla de costos */}
-                        <table className="w-full" style={{ fontSize: '12px' }}>
-                            <thead>
-                                <tr className="text-gray-500 uppercase" style={{ fontSize: '10px' }}>
-                                    <th className="text-left font-semibold pb-1">Detalle</th>
-                                    <th className="text-right font-semibold pb-1">Por pieza</th>
-                                    {variasPiezas && (
-                                        <th className="text-right font-semibold pb-1">Lote ({cantidad})</th>
-                                    )}
-                                </tr>
-                            </thead>
-                            <tbody className="text-gray-700">
-                                {filas.map((fila) => (
-                                    <tr key={fila.label} className="border-t border-gray-100">
-                                        <td className="py-1">{fila.label}</td>
-                                        <td className="py-1 text-right font-medium text-gray-700">
-                                            S/ {(fila.lote / cantidad).toFixed(2)}
-                                        </td>
-                                        {variasPiezas && (
-                                            <td className="py-1 text-right font-medium text-gray-700">
-                                                S/ {fila.lote.toFixed(2)}
-                                            </td>
-                                        )}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-
-                        {/* Costo por pieza vs costo total del lote */}
                         {variasPiezas ? (
-                            <div className="grid grid-cols-2 gap-2">
-                                <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-2 rounded-lg border px-2.5">
-                                    <span style={{ color: '#065f46', fontSize: '10px' }} className="font-bold uppercase tracking-tight block">Costo por pieza</span>
-                                    <span style={{ color: '#047857' }} className="text-lg font-extrabold leading-tight block">S/ {costoUnitarioCalculado.toFixed(2)}</span>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-3 rounded-xl border">
+                                    <span style={{ color: '#065f46', fontSize: '12px' }} className="font-bold block">Costo por pieza</span>
+                                    <span style={{ color: '#047857', fontSize: '22px' }} className="font-extrabold leading-tight block mt-0.5">
+                                        S/ {costoUnitarioCalculado.toFixed(2)}
+                                    </span>
                                 </div>
-                                <div style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }} className="p-2 rounded-lg border px-2.5">
-                                    <span style={{ color: '#1d4ed8', fontSize: '10px' }} className="font-bold uppercase tracking-tight block">Costo lote ({cantidad})</span>
-                                    <span style={{ color: '#1e40af' }} className="text-lg font-extrabold leading-tight block">S/ {costoTotalLote.toFixed(2)}</span>
+                                <div style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }} className="p-3 rounded-xl border">
+                                    <span style={{ color: '#1d4ed8', fontSize: '12px' }} className="font-bold block">Costo del lote ({cantidad})</span>
+                                    <span style={{ color: '#1e40af', fontSize: '20px' }} className="font-extrabold leading-tight block mt-0.5">
+                                        S/ {costoTotalLote.toFixed(2)}
+                                    </span>
                                 </div>
                             </div>
                         ) : (
-                            <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-2 rounded-lg border flex items-center justify-between px-2.5">
-                                <span style={{ color: '#065f46', fontSize: '11px' }} className="font-bold uppercase tracking-tight">Costo por pieza</span>
-                                <span style={{ color: '#047857' }} className="text-lg font-extrabold">S/ {costoUnitarioCalculado.toFixed(2)}</span>
+                            <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-3 rounded-xl border flex items-center justify-between gap-3">
+                                <span style={{ color: '#065f46', fontSize: '14px' }} className="font-bold">Costo por pieza</span>
+                                <span style={{ color: '#047857', fontSize: '24px' }} className="font-extrabold">S/ {costoUnitarioCalculado.toFixed(2)}</span>
                             </div>
                         )}
 
-                        {/* Precio sugerido compacto */}
-                        <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-1.5" style={{ fontSize: '11px' }}>
-                            <span className="text-gray-500">
-                                Precio sugerido (+{Math.round((MARGEN_PRECIO - 1) * 100)}% costo)
-                            </span>
-                            <span className="font-semibold text-gray-700 text-right">
-                                S/ {precioSugeridoUnitario.toFixed(2)} c/u
-                                {variasPiezas ? ` · S/ ${precioSugeridoLote.toFixed(2)} lote` : ''}
-                            </span>
-                        </div>
-
-                        {precioVenta > 0 && (
-                            <div className="space-y-1.5 border-t border-gray-100 pt-2">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-bold text-gray-800 uppercase tracking-wider" style={{ fontSize: '11px' }}>Distribución del precio</span>
-                                    <span className="font-bold text-gray-700" style={{ fontSize: '11px' }}>S/ {precioVenta.toFixed(2)} c/u</span>
-                                </div>
-
-                                {mostrarBarra && (
-                                    <div className="flex h-1.5 w-full rounded-full overflow-hidden bg-gray-100">
-                                        {pozos.filter(p => p.unit > 0.0001).map(p => {
-                                            const ancho = Math.max(0, Math.min(100, pctDelPrecio(p.unit)));
-                                            return (
-                                                <div
-                                                    key={p.key}
-                                                    title={`${p.label}: ${ancho.toFixed(1)}%`}
-                                                    style={{ width: `${ancho}%`, backgroundColor: p.color }}
-                                                />
-                                            );
-                                        })}
+                        {precioVenta > 0 ? (
+                            estadoUtilidad === 'ok' ? (
+                                <div style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }} className="p-3 rounded-xl border flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <span style={{ color: '#065f46', fontSize: '13px' }} className="font-bold block">Ganancia por pieza</span>
+                                        {variasPiezas && (
+                                            <span style={{ color: '#047857', fontSize: '12px' }} className="block mt-0.5">
+                                                Lote: S/ {utilidadLote.toFixed(2)}
+                                            </span>
+                                        )}
                                     </div>
-                                )}
+                                    <div className="text-right flex-shrink-0">
+                                        <span style={{ color: '#047857', fontSize: '22px' }} className="font-extrabold leading-tight block">
+                                            S/ {utilidadUnit.toFixed(2)}
+                                        </span>
+                                        <span style={{ color: '#059669', fontSize: '12px' }} className="font-semibold">
+                                            Margen {margenPct.toFixed(0)}%
+                                        </span>
+                                    </div>
+                                </div>
+                            ) : estadoUtilidad === 'bajo_costo' ? (
+                                <div style={{ backgroundColor: '#fef2f2', borderColor: '#fecaca' }} className="rounded-xl border p-3 text-red-700">
+                                    <p style={{ fontSize: '14px', fontWeight: 700 }}>Precio por debajo del costo</p>
+                                    <p style={{ fontSize: '13px', lineHeight: 1.4 }} className="mt-1">
+                                        Faltan S/ {Math.abs(utilidadUnit).toFixed(2)} c/u
+                                        {variasPiezas ? ` (S/ ${Math.abs(utilidadLote).toFixed(2)} lote)` : ''}. No hay utilidad.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div style={{ backgroundColor: '#fffbeb', borderColor: '#fde68a' }} className="rounded-xl border p-3 text-amber-800">
+                                    <p style={{ fontSize: '14px', fontWeight: 700 }}>Sin utilidad</p>
+                                    <p style={{ fontSize: '13px', lineHeight: 1.4 }} className="mt-1">
+                                        El precio solo cubre costos y tu sueldo. No queda para ahorro ni reinversión.
+                                    </p>
+                                </div>
+                            )
+                        ) : (
+                            <p className="text-gray-500" style={hintStyle}>
+                                Ingresa el precio de venta para ver la ganancia y el margen.
+                            </p>
+                        )}
+                    </div>
 
-                                <table className="w-full" style={{ fontSize: '12px' }}>
-                                    <thead>
-                                        <tr className="text-gray-500 uppercase" style={{ fontSize: '10px' }}>
-                                            <th className="text-left font-semibold pb-0.5">Se reparte en</th>
-                                            <th className="text-right font-semibold pb-0.5">Por pieza</th>
-                                            {variasPiezas && (
-                                                <th className="text-right font-semibold pb-0.5">Lote ({cantidad})</th>
-                                            )}
-                                        </tr>
-                                    </thead>
-                                    <tbody className="text-gray-700">
-                                        {pozos.map(p => {
-                                            const esUtilidad = p.key === 'utilidad';
-                                            const valorUnit = esUtilidad ? utilidadUnit : p.unit;
-                                            const valorLote = esUtilidad ? utilidadLote : p.lote;
-                                            const claseValor = esUtilidad
-                                                ? (bajoCosto ? 'text-red-700 font-extrabold' : estadoUtilidad === 'ok' ? 'text-emerald-700 font-extrabold' : 'text-gray-700 font-bold')
-                                                : 'font-medium text-gray-700';
-                                            const detallePct = esUtilidad
-                                                ? (estadoUtilidad === 'bajo_costo'
-                                                    ? 'insuficiente'
-                                                    : `${pctDelPrecio(p.unit).toFixed(1)}% · margen ${margenPct.toFixed(0)}%`)
-                                                : `${pctDelPrecio(p.unit).toFixed(1)}%`;
-                                            return (
-                                                <tr key={p.key} className="border-t border-gray-100">
-                                                    <td className="py-1">
-                                                        <div className="flex items-center gap-1.5 min-w-0">
-                                                            <span className="inline-block w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }} />
-                                                            <span className={`truncate ${esUtilidad ? 'font-bold' : ''}`}>{p.label}</span>
-                                                            <span className="text-gray-400 flex-shrink-0" style={{ fontSize: '10px' }}>{detallePct}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td className={`py-1 text-right align-middle ${claseValor} ${esUtilidad ? 'text-sm' : ''}`}>
-                                                        S/ {valorUnit.toFixed(2)}
-                                                    </td>
+                    {/* Destino: solo para producción STOCK */}
+                    {!esPedido && (
+                        <div className="rounded-2xl border border-gray-200 p-4 space-y-3 bg-white">
+                            <h4 style={{ fontSize: '14px' }} className="font-bold text-gray-800">Destino de la pieza</h4>
+                            <div className="grid grid-cols-1 gap-2.5" role="radiogroup" aria-label="Destino de la pieza">
+                                {[
+                                    {
+                                        value: 'stock_web',
+                                        title: 'Stock + Web',
+                                        desc: 'Ingresa al inventario y abre la ficha web para fotos y publicación.',
+                                        recomendado: true
+                                    },
+                                    {
+                                        value: 'solo_stock',
+                                        title: 'Solo stock',
+                                        desc: 'Ingresa al inventario. No se publica en la web.'
+                                    }
+                                ].map((opcion) => {
+                                    const activo = destinoActual === opcion.value;
+                                    return (
+                                        <button
+                                            key={opcion.value}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={activo}
+                                            onClick={() => onCambiarDestino?.(opcion.value)}
+                                            style={{
+                                                borderColor: activo ? '#059669' : '#cbd5e1',
+                                                backgroundColor: activo ? '#ecfdf5' : '#ffffff',
+                                                minHeight: '64px'
+                                            }}
+                                            className="w-full text-left p-3 rounded-xl border-2 flex items-start gap-3 transition-colors"
+                                        >
+                                            <span
+                                                style={{ borderColor: activo ? '#059669' : '#94a3b8' }}
+                                                className="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0"
+                                            >
+                                                {activo && <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block" />}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="flex items-center gap-2 flex-wrap">
+                                                    <span style={{ fontSize: '15px', fontWeight: 700, color: '#111827' }}>{opcion.title}</span>
+                                                    {opcion.recomendado && (
+                                                        <span
+                                                            style={{ fontSize: '11px', fontWeight: 700 }}
+                                                            className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700"
+                                                        >
+                                                            Recomendado
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span style={{ fontSize: '12.5px', lineHeight: 1.35, color: '#4b5563' }} className="block mt-0.5">
+                                                    {opcion.desc}
+                                                </span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Desglose plegable: no carga la pantalla */}
+                    <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                        <button
+                            type="button"
+                            onClick={() => setMostrarDesglose(v => !v)}
+                            style={{ minHeight: '48px' }}
+                            className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left"
+                        >
+                            <span style={{ fontSize: '14px', fontWeight: 700, color: '#1f2937' }}>
+                                Ver desglose del costo
+                            </span>
+                            {mostrarDesglose
+                                ? <FaChevronUp className="text-gray-500" size={13} />
+                                : <FaChevronDown className="text-gray-500" size={13} />}
+                        </button>
+
+                        {mostrarDesglose && (
+                            <div className="px-4 pb-4 pt-3 border-t border-gray-100 space-y-4">
+                                <div>
+                                    <p className="font-bold text-gray-700 mb-2" style={{ fontSize: '13px' }}>
+                                        Costo del lote{cantidad > 1 ? ` (${cantidad} piezas)` : ''}
+                                    </p>
+                                    <table className="w-full" style={{ fontSize: '13px' }}>
+                                        <thead>
+                                            <tr className="text-gray-500" style={{ fontSize: '12px' }}>
+                                                <th className="text-left font-semibold pb-1.5">Concepto</th>
+                                                <th className="text-right font-semibold pb-1.5">Por pieza</th>
+                                                {variasPiezas && (
+                                                    <th className="text-right font-semibold pb-1.5">Lote</th>
+                                                )}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="text-gray-700">
+                                            {filas.map((fila) => (
+                                                <tr key={fila.label} className="border-t border-gray-100">
+                                                    <td className="py-1.5">{fila.label}</td>
+                                                    <td className="py-1.5 text-right font-medium">S/ {(fila.lote / cantidad).toFixed(2)}</td>
                                                     {variasPiezas && (
-                                                        <td className={`py-1 text-right align-middle ${claseValor} ${esUtilidad ? 'text-sm' : ''}`}>
-                                                            S/ {valorLote.toFixed(2)}
-                                                        </td>
+                                                        <td className="py-1.5 text-right font-medium">S/ {fila.lote.toFixed(2)}</td>
                                                     )}
                                                 </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                    <tfoot>
-                                        <tr className="border-t-2 border-gray-200">
-                                            <td className="pt-1.5 font-bold text-gray-800 uppercase" style={{ fontSize: '11px' }}>Precio total</td>
-                                            <td className="pt-1.5 text-right font-extrabold text-gray-900 text-base">S/ {precioVenta.toFixed(2)}</td>
-                                            {variasPiezas && (
-                                                <td className="pt-1.5 text-right font-extrabold text-gray-900 text-base">S/ {precioTotal.toFixed(2)}</td>
-                                            )}
-                                        </tr>
-                                    </tfoot>
-                                </table>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
 
-                                {estadoUtilidad === 'bajo_costo' && (
-                                    <div style={{ backgroundColor: '#fef2f2', borderColor: '#fecaca' }} className="rounded-lg border p-2 text-red-700 leading-snug">
-                                        <span style={{ fontSize: '11px' }}>
-                                            <strong>Precio por debajo del costo.</strong> Faltan S/ {Math.abs(utilidadUnit).toFixed(2)} c/u
-                                            {variasPiezas ? ` (S/ ${Math.abs(utilidadLote).toFixed(2)} lote)` : ''}. No hay utilidad.
-                                        </span>
-                                    </div>
-                                )}
+                                {precioVenta > 0 && (
+                                    <div>
+                                        <p className="font-bold text-gray-700 mb-2" style={{ fontSize: '13px' }}>
+                                            Distribución de S/ {precioVenta.toFixed(2)} c/u
+                                        </p>
+                                        <table className="w-full" style={{ fontSize: '13px' }}>
+                                            <thead>
+                                                <tr className="text-gray-500" style={{ fontSize: '12px' }}>
+                                                    <th className="text-left font-semibold pb-1.5">Se reparte en</th>
+                                                    <th className="text-right font-semibold pb-1.5">Por pieza</th>
+                                                    {variasPiezas && (
+                                                        <th className="text-right font-semibold pb-1.5">Lote</th>
+                                                    )}
+                                                </tr>
+                                            </thead>
+                                            <tbody className="text-gray-700">
+                                                {pozos.map(p => {
+                                                    const esUtilidad = p.key === 'utilidad';
+                                                    const valorUnit = esUtilidad ? utilidadUnit : p.unit;
+                                                    const valorLote = esUtilidad ? utilidadLote : p.lote;
+                                                    const claseValor = esUtilidad
+                                                        ? (bajoCosto ? 'text-red-700 font-extrabold' : estadoUtilidad === 'ok' ? 'text-emerald-700 font-extrabold' : 'text-gray-700 font-bold')
+                                                        : 'font-medium text-gray-700';
+                                                    const detallePct = esUtilidad && estadoUtilidad === 'bajo_costo'
+                                                        ? 'insuficiente'
+                                                        : `${pctDelPrecio(p.unit).toFixed(1)}%`;
+                                                    return (
+                                                        <tr key={p.key} className="border-t border-gray-100">
+                                                            <td className="py-1.5">
+                                                                <div className="flex items-center gap-2 min-w-0">
+                                                                    <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }} />
+                                                                    <span className={esUtilidad ? 'font-bold' : ''}>{p.label}</span>
+                                                                    <span className="text-gray-400 flex-shrink-0" style={{ fontSize: '12px' }}>{detallePct}</span>
+                                                                </div>
+                                                            </td>
+                                                            <td className={`py-1.5 text-right ${claseValor}`}>
+                                                                S/ {valorUnit.toFixed(2)}
+                                                            </td>
+                                                            {variasPiezas && (
+                                                                <td className={`py-1.5 text-right ${claseValor}`}>
+                                                                    S/ {valorLote.toFixed(2)}
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
 
-                                {estadoUtilidad === 'sin_utilidad' && (
-                                    <div style={{ backgroundColor: '#fffbeb', borderColor: '#fde68a' }} className="rounded-lg border p-2 text-amber-800 leading-snug">
-                                        <span style={{ fontSize: '11px' }}>
-                                            <strong>Sin utilidad.</strong> El precio solo cubre costos y tu sueldo. No queda para ahorro ni reinversión.
-                                        </span>
-                                    </div>
-                                )}
-
-                                {estadoUtilidad === 'ok' && (
-                                    <div
-                                        style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }}
-                                        className="rounded-lg border p-1.5 grid grid-cols-3 gap-1"
-                                        title="Solo referencia visual: el dinero real se reparte cuando el pedido esté cobrado."
-                                    >
-                                        {repartoFilas.map(fila => (
-                                            <div key={fila.label} className="text-center min-w-0">
-                                                <div className="font-bold uppercase text-emerald-800 truncate" style={{ fontSize: '10px' }}>
-                                                    {fila.label} {fila.pct}%
-                                                </div>
-                                                <div className="font-bold text-emerald-900" style={{ fontSize: '11px' }}>
-                                                    S/ {(fila.lote / cantidad).toFixed(2)}
-                                                </div>
-                                                {variasPiezas && (
-                                                    <div className="text-emerald-700 leading-tight" style={{ fontSize: '10px' }}>
-                                                        S/ {fila.lote.toFixed(2)} lote
+                                        {estadoUtilidad === 'ok' && (
+                                            <div
+                                                style={{ backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }}
+                                                className="rounded-xl border p-2.5 mt-3 grid grid-cols-3 gap-2"
+                                                title="Solo referencia visual: el dinero real se reparte cuando el pedido esté cobrado."
+                                            >
+                                                {repartoFilas.map(fila => (
+                                                    <div key={fila.label} className="text-center min-w-0">
+                                                        <div className="font-bold text-emerald-800 truncate" style={{ fontSize: '12px' }}>
+                                                            {fila.label} {fila.pct}%
+                                                        </div>
+                                                        <div className="font-bold text-emerald-900" style={{ fontSize: '13px' }}>
+                                                            S/ {(fila.lote / cantidad).toFixed(2)}
+                                                        </div>
+                                                        {variasPiezas && (
+                                                            <div className="text-emerald-700 leading-tight" style={{ fontSize: '11px' }}>
+                                                                S/ {fila.lote.toFixed(2)} lote
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                )}
+                                                ))}
                                             </div>
-                                        ))}
+                                        )}
                                     </div>
                                 )}
 
-                                <div className="flex items-center justify-between text-gray-600 pt-1 border-t border-gray-100" style={{ fontSize: '11px' }}>
+                                <div className="flex items-center justify-between text-gray-600 pt-2 border-t border-gray-100" style={{ fontSize: '13px' }}>
                                     <span>Tu hora real</span>
                                     <span className="font-bold text-gray-800">
                                         {horasPorPieza > 0 ? `S/ ${tarifaHoraReal.toFixed(2)} / h` : '—'}
@@ -484,13 +568,13 @@ const CostosModal = ({
                     </div>
                 </div>
 
-                {/* FOOTER fijo */}
-                <div style={{ backgroundColor: '#f8fafc' }} className="border-t border-gray-200 flex-shrink-0 p-2.5 flex gap-2">
+                {/* Pie fijo */}
+                <div style={{ backgroundColor: '#f8fafc' }} className="border-t border-gray-200 flex-shrink-0 p-3 flex gap-2.5">
                     <button
                         type="button"
                         onClick={onClose}
-                        style={{ backgroundColor: '#ffffff', color: '#334155', borderColor: '#cbd5e1', fontSize: '12px' }}
-                        className="flex-1 py-2 border hover:bg-gray-100 rounded-xl font-semibold uppercase"
+                        style={{ backgroundColor: '#ffffff', color: '#334155', borderColor: '#cbd5e1', fontSize: '15px', minHeight: '50px' }}
+                        className="flex-1 border-2 hover:bg-gray-100 rounded-xl font-semibold"
                     >
                         Cancelar
                     </button>
@@ -500,25 +584,28 @@ const CostosModal = ({
                         onClick={onConfirm}
                         disabled={loading || !puedeConfirmar}
                         style={{
-                            fontSize: '12px',
+                            fontSize: '15px',
+                            minHeight: '50px',
                             ...(puedeConfirmar
                                 ? { backgroundColor: '#059669', color: '#ffffff', borderColor: '#047857' }
                                 : { backgroundColor: '#334155', color: '#ffffff', borderColor: '#1e293b' })
                         }}
-                        className={`flex-[2] py-2 px-3 rounded-xl font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-sm ${
+                        className={`flex-[2] px-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 shadow-sm border-2 ${
                             puedeConfirmar ? 'cursor-pointer active:scale-95' : 'cursor-not-allowed opacity-90'
                         }`}
                     >
                         {loading ? (
                             <>
-                                <FaSpinner className="animate-spin text-white" size={14} />
-                                <span style={{ color: '#ffffff' }} className="font-bold">Procesando...</span>
+                                <FaSpinner className="animate-spin text-white" size={16} />
+                                <span style={{ color: '#ffffff' }}>Procesando...</span>
                             </>
                         ) : (
                             <>
-                                <FaCheck style={{ color: '#ffffff' }} size={14} />
-                                <span style={{ color: '#ffffff' }} className="font-bold">
-                                    Confirmar y Finalizar
+                                <FaCheck style={{ color: '#ffffff' }} size={16} />
+                                <span style={{ color: '#ffffff' }}>
+                                    {!esPedido && destinoActual === 'stock_web'
+                                        ? 'Confirmar y abrir web'
+                                        : 'Confirmar y finalizar'}
                                 </span>
                             </>
                         )}

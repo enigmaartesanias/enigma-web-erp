@@ -3,17 +3,17 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
     Package, ShoppingCart, Hammer, BarChart3, FileText,
     ClipboardList, Users, Database, QrCode,
-    Receipt, Tag, History, RefreshCw, ChevronDown, ArrowLeft, ExternalLink
+    Receipt, Tag, History, RefreshCw, ChevronDown, ArrowLeft, ExternalLink, Globe
 } from 'lucide-react';
 import { FaChartLine, FaMoneyBillWave } from 'react-icons/fa';
 import { pedidosDB } from '../../../utils/pedidosNeonClient';
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { cuentasPorCobrarDB } from '../../../utils/cuentasPorCobrarClient';
-import { flushWebSyncPendientes } from '../../../utils/webSyncClient';
+import { flushWebSyncPendientes, getConteoPendientesFlujoWeb } from '../../../utils/webSyncClient';
 
 export default function InventarioHome() {
     const navigate = useNavigate();
-    const [counts, setCounts] = useState({ pending: 0, production: 0, porIngresar: 0, deudasPendientes: 0, deudasVencidas: 0 });
+    const [counts, setCounts] = useState({ pending: 0, production: 0, porIngresar: 0, pendientesWeb: 0, deudasPendientes: 0, deudasVencidas: 0 });
     const [pendingOrders, setPendingOrders] = useState([]);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isPendingOpen, setIsPendingOpen] = useState(false);
@@ -30,9 +30,10 @@ export default function InventarioHome() {
     const fetchStatus = async () => {
         setIsRefreshing(true);
         try {
-            const [pedidos, pendientesInv, resumenDeudas] = await Promise.all([
+            const [pedidos, pendientesInv, pendientesWeb, resumenDeudas] = await Promise.all([
                 pedidosDB.getAll(),
                 produccionDB.getPendientesInventario(),
+                getConteoPendientesFlujoWeb(),
                 cuentasPorCobrarDB.getResumen()
             ]);
 
@@ -54,6 +55,7 @@ export default function InventarioHome() {
                     p.estado_pedido !== 'entregado'
                 ).length,
                 porIngresar: pendientesInv.length,
+                pendientesWeb: Number(pendientesWeb) || 0,
                 deudasPendientes: resumenDeudas.totalCuentas,
                 deudasVencidas: resumenDeudas.cuentasVencidas
             });
@@ -364,6 +366,38 @@ export default function InventarioHome() {
             </header>
 
             <main className="max-w-6xl mx-auto px-3 sm:px-5 pt-3 space-y-4">
+                {/* Aviso: piezas que salieron de producción y faltan publicar en la web */}
+                {counts.pendientesWeb > 0 && (
+                    <Link
+                        to="/admin/productos?flujo=1"
+                        className="enigma-dark-tile rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 transition-all active:scale-[0.99]"
+                        style={{ borderColor: 'rgba(245, 158, 11, 0.45)' }}
+                    >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                                className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                                style={{ backgroundColor: 'rgba(245, 158, 11, 0.16)', border: '1px solid rgba(245, 158, 11, 0.35)' }}
+                            >
+                                <Globe size={15} style={{ color: '#FBBF24' }} />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold text-gray-100 leading-tight">
+                                    Web: {counts.pendientesWeb} {counts.pendientesWeb === 1 ? 'pieza pendiente' : 'piezas pendientes'} de publicar
+                                </p>
+                                <p className="text-gray-400 truncate" style={{ fontSize: '10px', marginTop: '2px' }}>
+                                    Vienen de producción. Toca para subir fotos y publicar.
+                                </p>
+                            </div>
+                        </div>
+                        <span
+                            className="px-2 py-0.5 rounded-full font-bold flex-shrink-0"
+                            style={{ fontSize: '10px', color: '#FDE68A', backgroundColor: 'rgba(245, 158, 11, 0.2)', border: '1px solid rgba(245, 158, 11, 0.45)' }}
+                        >
+                            {counts.pendientesWeb}
+                        </span>
+                    </Link>
+                )}
+
                 {/* Bloque Principal: Logística + Pedidos Pendientes */}
                 <section
                     className="rounded-2xl p-3"

@@ -51,7 +51,7 @@ export default function EnviarWebModal({ producto, onClose, onEnviado }) {
                         <span>
                             <span className="block text-xs font-bold text-stone-800">Stock web</span>
                             <span className="block text-[10px] text-stone-500 mt-0.5">
-                                Se crea un borrador con su cantidad. La foto, el precio y la publicación se completan en la web.
+                                Queda pendiente de publicar con su cantidad. La foto, el precio y la publicación se completan en la web.
                             </span>
                         </span>
                     </div>

@@ -197,7 +197,7 @@ export default function RevisionWeb() {
 
                 <Section
                     title="1. Piezas del ERP que aún no están en la web"
-                    hint="Toda pieza del inventario sin fila web. Enviar crea un borrador sin foto ni precio público."
+                    hint="Toda pieza del inventario sin fila web. Enviar la deja pendiente de publicar, sin foto ni precio público."
                     count={erpSinWeb.length}
                     tone="amber"
                 >
@@ -213,7 +213,7 @@ export default function RevisionWeb() {
                                         </p>
                                     </div>
                                     <button
-                                        onClick={() => run(`send-${p.id}`, () => enviarProductoAWeb(p, { estado: 'borrador' }), `${p.codigo_usuario} enviado como borrador.`)}
+                                        onClick={() => run(`send-${p.id}`, () => enviarProductoAWeb(p, { estado: 'borrador' }), `${p.codigo_usuario} quedó pendiente de publicar.`)}
                                         disabled={busy === `send-${p.id}`}
                                         className="px-2.5 py-1.5 bg-amber-600 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 disabled:opacity-50"
                                     >

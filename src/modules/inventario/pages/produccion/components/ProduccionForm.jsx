@@ -179,16 +179,19 @@ const ProduccionForm = ({
                                 </select>
                             </div>
                             <div className="md:col-span-1">
-                                <label className="block text-xs font-semibold text-gray-700 mb-1">Detalle para taller *</label>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Título del producto *</label>
                                 <textarea
                                     name="nombre_producto"
                                     rows="2"
-                                    className="w-full rounded-md border-gray-300 border p-2 text-sm uppercase font-medium focus:ring-2 focus:ring-purple-500 outline-none"
-                                    placeholder="EJ: ANILLO ARIETE - PLATA - TALLA 8"
+                                    className="w-full rounded-md border-gray-300 border p-2 text-sm font-medium focus:ring-2 focus:ring-purple-500 outline-none"
+                                    placeholder="Ej: Anillo Ariete de plata · talla 8"
                                     value={formData.nombre_producto}
                                     onChange={handleChange}
                                     required
                                 />
+                                <p className="text-[10px] text-gray-400 mt-1">
+                                    Se usará como título en Inventario y en la web. Escribe con tus mayúsculas y minúsculas.
+                                </p>
                             </div>
                             <div>
                                 <label className="block text-xs font-semibold text-gray-700 mb-1">Cantidad *</label>
@@ -211,7 +214,7 @@ const ProduccionForm = ({
                     <textarea
                         name="observaciones"
                         rows="2"
-                        className="w-full rounded-md border-gray-300 border p-2 text-sm uppercase"
+                        className="w-full rounded-md border-gray-300 border p-2 text-sm"
                         value={formData.observaciones}
                         onChange={handleChange}
                         placeholder="Notas internas del taller"

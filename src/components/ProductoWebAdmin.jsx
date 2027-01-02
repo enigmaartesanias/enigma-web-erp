@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import ImageUploader from './ImageUploader';
@@ -12,6 +12,7 @@ import {
     asegurarRelacionMaterial,
     actualizarPrecioErpDesdeWeb
 } from '../utils/webSyncClient';
+import { esPiezaEnFlujo, esPendienteCompletar } from '../utils/estadoPieza';
 import {
     FaArrowLeft,
     FaCheck,
@@ -36,32 +37,148 @@ const IMAGENES = [
     { field: 'imagen3_url', label: 'Detalle cercano' }
 ];
 
+const DRAFT_PREFIX = 'enigma_web_admin_draft_v1:';
+const LAST_OPEN_KEY = 'enigma_web_admin_last_v1';
+const draftKey = (esNuevo, id) => `${DRAFT_PREFIX}${esNuevo ? 'nuevo' : id}`;
+
+const crearFormInicial = () => ({
+    categoria_id: '',
+    material_id: '',
+    titulo: '',
+    descripcion: '',
+    imagen_principal_url: '',
+    imagen2_url: '',
+    imagen3_url: '',
+    precio: '',
+    price_offer: '',
+    is_novedoso: false,
+    visible_web: true,
+    en_portafolio: false,
+    stock_quantity: 0
+});
+
+const leerDraft = (key) => {
+    try {
+        const raw = sessionStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.form || typeof parsed.form !== 'object') return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+};
+
+const guardarDraft = (key, value) => {
+    try {
+        sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // Sin sessionStorage disponible: el formulario sigue funcionando en memoria.
+    }
+};
+
+const borrarDraft = (key) => {
+    try {
+        sessionStorage.removeItem(key);
+    } catch {
+        // Nada que limpiar.
+    }
+};
+
+const leerUltimoAbierto = () => {
+    try {
+        return sessionStorage.getItem(LAST_OPEN_KEY);
+    } catch {
+        return null;
+    }
+};
+
+const guardarUltimoAbierto = (valor) => {
+    try {
+        sessionStorage.setItem(LAST_OPEN_KEY, valor);
+    } catch {
+        // Sin sessionStorage disponible.
+    }
+};
+
+const borrarUltimoAbierto = () => {
+    try {
+        sessionStorage.removeItem(LAST_OPEN_KEY);
+    } catch {
+        // Nada que limpiar.
+    }
+};
+
+const datosPaso1Ok = (f) => Boolean(f && f.categoria_id && f.material_id && String(f.titulo || '').trim());
+
+const formDesdeProducto = (p, materiales) => {
+    const matRel = p.producto_material?.[0]?.material_id;
+    const matTexto = materiales.find(
+        m => m.nombre?.trim().toUpperCase() === String(p.material || '').trim().toUpperCase()
+    )?.id;
+    // Una pieza que llega del flujo de producción está pendiente de publicar:
+    // al completar fotos y precio se publica salvo que el operador desmarque la casilla.
+    const pendienteFlujo = esPiezaEnFlujo(p);
+    const visibleWeb = pendienteFlujo
+        ? true
+        : (p.activo !== false && (p.estado_publicacion ? p.estado_publicacion !== 'borrador' : true));
+
+    return {
+        categoria_id: p.categoria_id || '',
+        material_id: matRel || matTexto || '',
+        titulo: p.titulo || '',
+        descripcion: p.descripcion || '',
+        imagen_principal_url: p.imagen_principal_url || '',
+        imagen2_url: p.imagen2_url || '',
+        imagen3_url: p.imagen3_url || '',
+        precio: p.precio_local ?? p.precio ?? '',
+        price_offer: p.price_offer ?? '',
+        is_novedoso: Boolean(p.is_novedoso),
+        visible_web: visibleWeb,
+        en_portafolio: Boolean(p.en_portafolio),
+        stock_quantity: p.stock_quantity ?? 0
+    };
+};
+
+const ordenarRecientes = (a, b) => {
+    const porFecha = new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    return porFecha !== 0 ? porFecha : (b.id || 0) - (a.id || 0);
+};
+
 const ProductoWebAdmin = () => {
     const { user } = useAuth();
+    const userId = user?.id;
+    const [searchParams, setSearchParams] = useSearchParams();
+    const modoFlujo = searchParams.get('flujo') === '1';
+
     const [productos, setProductos] = useState([]);
     const [categorias, setCategorias] = useState([]);
     const [materiales, setMateriales] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
-    const [ok, setOk] = useState('');
+    const [resultado, setResultado] = useState(null);
     const [selectedId, setSelectedId] = useState('');
     const [esNuevo, setEsNuevo] = useState(false);
     const [form, setForm] = useState(null);
+    const [baseSnapshot, setBaseSnapshot] = useState('');
     const [step, setStep] = useState(1);
     const [showPendientes, setShowPendientes] = useState(false);
     const [search, setSearch] = useState('');
     const [filterMaterial, setFilterMaterial] = useState('');
+    const [verTodoCatalogo, setVerTodoCatalogo] = useState(false);
+    const [showLista, setShowLista] = useState(true);
+    const [bloqueoPaso, setBloqueoPaso] = useState(false);
 
-    const esPendiente = (p) => (
-        p.is_ready_to_ship === true
-            ? (p.activo === false || !p.imagen_principal_url)
-            : (p.activo === false && !p.imagen_principal_url)
-    );
+    const bloqueoRef = useRef(false);
+    const savingRef = useRef(false);
+    const autoAbiertoRef = useRef('');
+    const restauradoRef = useRef(false);
+    const pasoTimeoutRef = useRef(null);
 
-    const cargarTodo = async () => {
+    const cargarTodo = async ({ silent = false } = {}) => {
+        if (!silent) setLoading(true);
         try {
-            setLoading(true);
             const [rows, cats, mats] = await Promise.all([
                 getWebProductos(),
                 supabase.from('categorias').select('*'),
@@ -73,28 +190,72 @@ const ProductoWebAdmin = () => {
             setCategorias(cats.data || []);
             setMateriales(mats.data || []);
             setError(null);
+            return rows || [];
         } catch (err) {
             console.error(err);
-            setError('No se pudieron cargar las piezas.');
+            if (!silent) setError('No se pudieron cargar las piezas.');
+            return null;
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     };
 
     useEffect(() => {
-        if (!user) return;
+        if (!userId) return;
+        // Se recarga solo cuando cambia el usuario real, no en cada refresco de sesión.
         cargarTodo();
-    }, [user]);
+    }, [userId]);
 
-    const pendientes = useMemo(() => productos.filter(esPendiente), [productos]);
-    const enStock = useMemo(() => productos.filter(p => p.is_ready_to_ship === true), [productos]);
-    const soloPortafolio = useMemo(() => productos.filter(p => p.is_ready_to_ship !== true), [productos]);
+    useEffect(() => () => {
+        if (pasoTimeoutRef.current) clearTimeout(pasoTimeoutRef.current);
+    }, []);
+
+    useEffect(() => {
+        setVerTodoCatalogo(false);
+        setShowLista(true);
+        autoAbiertoRef.current = '';
+    }, [modoFlujo]);
+
+    const pendientes = useMemo(() => productos.filter(esPendienteCompletar), [productos]);
+    const piezasEnFlujo = useMemo(() => productos.filter(esPiezaEnFlujo).sort(ordenarRecientes), [productos]);
+
+    const selected = esNuevo ? null : (productos.find(p => String(p.id) === String(selectedId)) || null);
+    const esStock = !esNuevo && selected?.is_ready_to_ship === true;
+    const esVinculado = !esNuevo && Boolean(selected?.codigo_produccion);
+
+    const catalogoBase = useMemo(() => {
+        if (modoFlujo && !verTodoCatalogo) return piezasEnFlujo;
+        return productos;
+    }, [modoFlujo, verTodoCatalogo, piezasEnFlujo, productos]);
+
+    const productosSelector = useMemo(() => {
+        if (!(modoFlujo && !verTodoCatalogo)) return productos;
+        if (selected && !catalogoBase.some(p => String(p.id) === String(selected.id))) {
+            return [...catalogoBase, selected];
+        }
+        return catalogoBase;
+    }, [modoFlujo, verTodoCatalogo, productos, catalogoBase, selected]);
+
+    const selectorGrupos = useMemo(() => {
+        if (modoFlujo && !verTodoCatalogo) {
+            return [{ key: 'flujo', label: `Por publicar (${productosSelector.length})`, items: productosSelector }];
+        }
+        const pend = productosSelector.filter(esPendienteCompletar);
+        const stock = productosSelector.filter(p => p.is_ready_to_ship === true);
+        const port = productosSelector.filter(p => p.is_ready_to_ship !== true);
+        return [
+            { key: 'pendientes', label: `Pendientes (${pend.length})`, items: pend },
+            { key: 'stock', label: `En stock (${stock.length})`, items: stock },
+            { key: 'portafolio', label: `Solo portafolio (${port.length})`, items: port }
+        ];
+    }, [modoFlujo, verTodoCatalogo, productosSelector]);
+
     const visiblesLista = useMemo(() => {
         const q = search.trim().toLowerCase();
         const matNombre = (materiales.find(m => String(m.id) === String(filterMaterial))?.nombre || '')
             .trim()
             .toUpperCase();
-        return [...productos]
+        return [...catalogoBase]
             .filter(p => {
                 if (q) {
                     const coincide = (p.titulo || '').toLowerCase().includes(q) ||
@@ -111,15 +272,8 @@ const ProductoWebAdmin = () => {
                 }
                 return true;
             })
-            .sort((a, b) => {
-                const porFecha = new Date(b.created_at || 0) - new Date(a.created_at || 0);
-                return porFecha !== 0 ? porFecha : (b.id || 0) - (a.id || 0);
-            });
-    }, [productos, search, filterMaterial, materiales]);
-
-    const selected = esNuevo ? null : (productos.find(p => p.id === selectedId) || null);
-    const esStock = !esNuevo && selected?.is_ready_to_ship === true;
-    const esVinculado = !esNuevo && Boolean(selected?.codigo_produccion);
+            .sort(ordenarRecientes);
+    }, [catalogoBase, search, filterMaterial, materiales]);
 
     const materialSeleccionado = form
         ? materiales.find(m => String(m.id) === String(form.material_id))
@@ -146,70 +300,109 @@ const ProductoWebAdmin = () => {
             ? (paso2Ok ? [] : ['Foto principal'])
             : (paso3Ok ? [] : ['Precio mayor a 0']);
 
-    const cancelarEdicion = () => {
+    const hayCambios = Boolean(form) && JSON.stringify(form) !== baseSnapshot;
+
+    const liberarBloqueoPaso = () => {
+        if (pasoTimeoutRef.current) clearTimeout(pasoTimeoutRef.current);
+        bloqueoRef.current = false;
+        setBloqueoPaso(false);
+    };
+
+    const bloquearBotonUnMomento = () => {
+        bloqueoRef.current = true;
+        setBloqueoPaso(true);
+        if (pasoTimeoutRef.current) clearTimeout(pasoTimeoutRef.current);
+        pasoTimeoutRef.current = setTimeout(() => {
+            bloqueoRef.current = false;
+            setBloqueoPaso(false);
+        }, 400);
+    };
+
+    const limpiarFormulario = () => {
+        if (form) borrarDraft(draftKey(esNuevo, selectedId));
+        borrarUltimoAbierto();
         setSelectedId('');
         setEsNuevo(false);
         setForm(null);
+        setBaseSnapshot('');
         setStep(1);
         setError(null);
+        liberarBloqueoPaso();
     };
 
-    const abrirNueva = () => {
-        setSelectedId('');
-        setEsNuevo(true);
-        setForm({
-            categoria_id: '',
-            material_id: '',
-            titulo: '',
-            descripcion: '',
-            imagen_principal_url: '',
-            imagen2_url: '',
-            imagen3_url: '',
-            precio: '',
-            price_offer: '',
-            is_novedoso: false,
-            visible_web: true,
-            en_portafolio: false,
-            stock_quantity: 0
-        });
-        setStep(1);
+    const cancelarEdicion = () => {
+        if (hayCambios) {
+            const descartar = window.confirm('Tienes cambios sin guardar. ¿Quieres descartarlos?');
+            if (!descartar) return;
+        }
+        limpiarFormulario();
+    };
+
+    const abrirPieza = (p, { forzarPasoInicial = false } = {}) => {
+        const nuevoForm = formDesdeProducto(p, materiales);
+        const base = JSON.stringify(nuevoForm);
+        const draft = leerDraft(draftKey(false, p.id));
+
+        setEsNuevo(false);
+        setSelectedId(p.id);
         setError(null);
-        setOk('');
+        setResultado(null);
+        liberarBloqueoPaso();
+
+        if (draft?.form) {
+            const formRestaurado = { ...nuevoForm, ...draft.form };
+            setForm(formRestaurado);
+            setBaseSnapshot(typeof draft.baseSnapshot === 'string' ? draft.baseSnapshot : base);
+            setStep([1, 2, 3].includes(Number(draft.step)) ? Number(draft.step) : 1);
+        } else {
+            setForm(nuevoForm);
+            setBaseSnapshot(base);
+            setStep(forzarPasoInicial && datosPaso1Ok(nuevoForm) ? 2 : 1);
+        }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const seleccionar = (id) => {
+    const seleccionar = (id, opts = {}) => {
+        if (!id) {
+            cancelarEdicion();
+            return;
+        }
         const p = productos.find(x => String(x.id) === String(id));
         if (!p) {
             cancelarEdicion();
             return;
         }
-        const matRel = p.producto_material?.[0]?.material_id;
-        const matTexto = materiales.find(
-            m => m.nombre?.trim().toUpperCase() === String(p.material || '').trim().toUpperCase()
-        )?.id;
-        const visibleWeb = p.activo !== false && (p.estado_publicacion ? p.estado_publicacion !== 'borrador' : true);
+        // Tocar la pieza que ya está abierta no debe reconstruir ni resetear el formulario.
+        if (!esNuevo && String(selectedId) === String(p.id) && !opts.forzarPasoInicial) return;
 
-        setEsNuevo(false);
-        setSelectedId(p.id);
-        setForm({
-            categoria_id: p.categoria_id || '',
-            material_id: matRel || matTexto || '',
-            titulo: p.titulo || '',
-            descripcion: p.descripcion || '',
-            imagen_principal_url: p.imagen_principal_url || '',
-            imagen2_url: p.imagen2_url || '',
-            imagen3_url: p.imagen3_url || '',
-            precio: p.precio_local ?? p.precio ?? '',
-            price_offer: p.price_offer ?? '',
-            is_novedoso: Boolean(p.is_novedoso),
-            visible_web: visibleWeb,
-            en_portafolio: Boolean(p.en_portafolio),
-            stock_quantity: p.stock_quantity ?? 0
-        });
-        setStep(1);
+        if (hayCambios) {
+            const descartar = window.confirm('Tienes cambios sin guardar en esta pieza. ¿Quieres descartarlos?');
+            if (!descartar) return;
+        }
+        if (form) borrarDraft(draftKey(esNuevo, selectedId));
+        setShowLista(false);
+        abrirPieza(p, opts);
+    };
+
+    const abrirNueva = () => {
+        if (hayCambios) {
+            const descartar = window.confirm('Tienes cambios sin guardar. ¿Quieres descartarlos?');
+            if (!descartar) return;
+        }
+        if (form) borrarDraft(draftKey(esNuevo, selectedId));
+
+        const draft = leerDraft(draftKey(true, ''));
+        const nuevoBase = crearFormInicial();
+        const nuevoForm = draft?.form ? { ...nuevoBase, ...draft.form } : nuevoBase;
+        setSelectedId('');
+        setEsNuevo(true);
+        setForm(nuevoForm);
+        setBaseSnapshot(typeof draft?.baseSnapshot === 'string' ? draft.baseSnapshot : JSON.stringify(nuevoBase));
+        setStep(draft?.step && [1, 2, 3].includes(Number(draft.step)) ? Number(draft.step) : 1);
         setError(null);
-        setOk('');
+        setResultado(null);
+        liberarBloqueoPaso();
+        setShowLista(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -222,13 +415,99 @@ const ProductoWebAdmin = () => {
         setForm(prev => ({ ...prev, [field]: url }));
     };
 
+    // Autoguardado del formulario en sessionStorage: sobrevive a recargas o al volver de la cámara.
+    useEffect(() => {
+        if (!form) return;
+        if (!esNuevo && !selectedId) return;
+        guardarDraft(draftKey(esNuevo, selectedId), { form, step, baseSnapshot });
+        guardarUltimoAbierto(esNuevo ? 'nuevo' : String(selectedId));
+    }, [form, step, esNuevo, selectedId, baseSnapshot]);
+
+    // Al llegar desde Producción (flujo=1&web=...): abre la ficha directo en Fotos.
+    useEffect(() => {
+        if (!userId) return;
+        const webId = searchParams.get('web') || searchParams.get('pieza');
+        const codigo = searchParams.get('codigo');
+        if (!webId && !codigo) {
+            autoAbiertoRef.current = '';
+            return;
+        }
+        if (!productos.length) return;
+
+        const key = `${webId || ''}|${codigo || ''}`;
+        if (autoAbiertoRef.current === key) return;
+
+        let p = webId
+            ? productos.find(x => String(x.id) === String(webId))
+            : null;
+        if (!p && codigo) {
+            const buscado = String(codigo).trim().toUpperCase();
+            p = productos.find(x => String(x.codigo_produccion || '').trim().toUpperCase() === buscado);
+        }
+        if (!p) return;
+
+        autoAbiertoRef.current = key;
+        if (form) borrarDraft(draftKey(esNuevo, selectedId));
+        abrirPieza(p, { forzarPasoInicial: true });
+        setShowLista(false);
+
+        const next = new URLSearchParams(searchParams);
+        next.delete('web');
+        next.delete('pieza');
+        next.delete('codigo');
+        setSearchParams(next, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [productos, searchParams, userId]);
+
+    // Si la página se recargó (o se volvió al módulo) con una pieza a medio editar,
+    // reabre ese borrador tal como estaba: mismo paso, fotos y campos.
+    useEffect(() => {
+        if (!userId || loading || restauradoRef.current) return;
+        restauradoRef.current = true;
+
+        const webId = searchParams.get('web') || searchParams.get('pieza');
+        const codigo = searchParams.get('codigo');
+        if (webId || codigo) return;
+        if (form) return;
+
+        const ultimo = leerUltimoAbierto();
+        if (!ultimo) return;
+
+        if (ultimo === 'nuevo') {
+            if (leerDraft(draftKey(true, ''))) abrirNueva();
+            return;
+        }
+        const p = productos.find(x => String(x.id) === String(ultimo));
+        if (p && leerDraft(draftKey(false, p.id))) {
+            abrirPieza(p);
+            setShowLista(false);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [userId, loading, productos]);
+
     const avanzar = () => {
+        if (bloqueoRef.current || savingRef.current) return;
         if (!pasoOk(step)) return;
+        bloquearBotonUnMomento();
         setStep(prev => Math.min(3, prev + 1));
+    };
+
+    const retroceder = () => {
+        if (bloqueoRef.current || savingRef.current) return;
+        bloquearBotonUnMomento();
+        setStep(prev => Math.max(1, prev - 1));
+    };
+
+    const irAPaso = (n) => {
+        if (bloqueoRef.current || savingRef.current) return;
+        if (n === step || !pasoDesbloqueado(n)) return;
+        bloquearBotonUnMomento();
+        setStep(n);
     };
 
     const guardar = async (e) => {
         e.preventDefault();
+        if (savingRef.current) return;
         if ((!selected && !esNuevo) || !form) return;
         setError(null);
 
@@ -248,6 +527,7 @@ const ProductoWebAdmin = () => {
             return;
         }
 
+        savingRef.current = true;
         setSaving(true);
         try {
             const precioParsed = form.precio !== '' && form.precio !== null ? parseFloat(form.precio) : null;
@@ -321,19 +601,62 @@ const ProductoWebAdmin = () => {
                 await actualizarEstadoVinculo(selected.id, estado);
             }
 
-            setOk(esNuevo ? 'Pieza de portafolio creada.' : 'Cambios guardados.');
-            setTimeout(() => setOk(''), 3500);
-            await cargarTodo();
+            const tituloGuardado = form.titulo.trim();
+            const visibleWeb = Boolean(form.visible_web);
+            const cantidadStock = Number(form.stock_quantity) || 0;
+            const publicado = visibleWeb && (!esStock || cantidadStock > 0);
+            const mensaje = publicado
+                ? 'La pieza quedó visible en la web.'
+                : esStock
+                    ? 'Guardado. La pieza queda pendiente de publicar (visible en web desactivado o sin stock).'
+                    : 'Guardado. La pieza queda oculta en la web.';
+
+            // Limpia el borrador de sesión de la pieza guardada.
+            borrarDraft(esNuevo ? draftKey(true, '') : draftKey(false, selected.id));
+            borrarUltimoAbierto();
+
+            const rows = await cargarTodo({ silent: true });
+            let siguienteId = null;
+            if (modoFlujo && Array.isArray(rows)) {
+                const siguiente = rows.find(
+                    p => esPiezaEnFlujo(p) && String(p.id) !== String(piezaId)
+                );
+                if (siguiente) siguienteId = siguiente.id;
+            }
+
             setSelectedId('');
             setEsNuevo(false);
             setForm(null);
+            setBaseSnapshot('');
             setStep(1);
+            setResultado({
+                estado: publicado ? 'publicado' : 'guardado',
+                titulo: tituloGuardado,
+                mensaje,
+                siguienteId,
+                desdeFlujo: modoFlujo
+            });
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
             setError('No se pudo guardar: ' + (err.message || 'error'));
         } finally {
+            savingRef.current = false;
             setSaving(false);
         }
+    };
+
+    const abrirSiguientePendiente = () => {
+        const sigId = resultado?.siguienteId;
+        setResultado(null);
+        if (!sigId) return;
+        const p = productos.find(x => String(x.id) === String(sigId));
+        if (!p) {
+            setError('La siguiente pieza ya no está disponible.');
+            return;
+        }
+        if (form) borrarDraft(draftKey(esNuevo, selectedId));
+        abrirPieza(p, { forzarPasoInicial: true });
+        setShowLista(false);
     };
 
     if (!user) {
@@ -353,23 +676,107 @@ const ProductoWebAdmin = () => {
         );
     }
 
+    const listaContenido = (
+        <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-stone-100 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                        type="text"
+                        placeholder="Buscar por producto..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                    />
+                    <select
+                        value={filterMaterial}
+                        onChange={(e) => setFilterMaterial(e.target.value)}
+                        className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                    >
+                        <option value="">Todos los materiales</option>
+                        {materiales.map(mat => (
+                            <option key={mat.id} value={mat.id}>{mat.nombre}</option>
+                        ))}
+                    </select>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-stone-400">
+                    <span>{visiblesLista.length} de {catalogoBase.length} piezas</span>
+                    <span>{modoFlujo && !verTodoCatalogo ? 'Pendientes de publicar' : 'Últimas ingresadas primero'}</span>
+                </div>
+            </div>
+            <div className="divide-y divide-stone-100">
+                {visiblesLista.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-xs text-stone-400">
+                        {modoFlujo && !verTodoCatalogo
+                            ? 'No hay piezas pendientes de publicar.'
+                            : 'Sin resultados.'}
+                    </p>
+                ) : visiblesLista.map(p => {
+                    const pendiente = esPendienteCompletar(p);
+                    return (
+                        <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => seleccionar(p.id)}
+                            className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-stone-50 transition-colors ${String(selectedId) === String(p.id) ? 'bg-stone-50' : ''}`}
+                        >
+                            <div className="h-11 w-11 rounded-lg overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center flex-shrink-0">
+                                {p.imagen_principal_url ? (
+                                    <img
+                                        src={getSupabaseThumbUrl(p.imagen_principal_url, 120)}
+                                        alt={p.titulo}
+                                        loading="lazy"
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : (
+                                    <span className="text-[9px] text-stone-400 text-center leading-tight">Sin foto</span>
+                                )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-xs font-medium text-stone-800 truncate">
+                                        {formatearTitulo(p.titulo)}
+                                    </span>
+                                    {p.is_novedoso && <span className="text-amber-500 text-[10px]">★</span>}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] text-stone-500">
+                                    <span>{p.is_ready_to_ship ? `Stock · ${p.stock_quantity ?? 0}` : 'Solo portafolio'}</span>
+                                    {p.is_ready_to_ship && p.en_portafolio && (
+                                        <span className="px-1.5 rounded bg-emerald-50 text-emerald-700">Portafolio</span>
+                                    )}
+                                    {pendiente && (
+                                        <span className="px-1.5 rounded bg-amber-100 text-amber-700 font-semibold">Por completar</span>
+                                    )}
+                                </div>
+                            </div>
+                            <FaEdit className="text-stone-400 text-xs flex-shrink-0" />
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+
     return (
         <div className="container mx-auto px-3 sm:px-6 max-w-5xl py-6">
             <div className="flex items-center justify-between mb-5">
                 <Link
-                    to="/admin"
+                    to={modoFlujo ? '/produccion' : '/admin'}
                     className="inline-flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-900 transition-colors"
                 >
                     <FaArrowLeft className="text-[10px]" />
-                    <span>Panel de administración</span>
+                    <span>{modoFlujo ? 'Volver a producción' : 'Panel de administración'}</span>
                 </Link>
-                <div className="text-xs text-stone-400">{productos.length} piezas</div>
+                <div className="text-xs text-stone-400">
+                    {modoFlujo ? `${piezasEnFlujo.length} por publicar` : `${productos.length} piezas`}
+                </div>
             </div>
 
             <div className="mb-4">
                 <h1 className="text-lg font-bold text-stone-900">Productos Web</h1>
                 <p className="text-xs text-stone-500">
-                    Stock y portafolio en una sola ficha.
+                    {modoFlujo
+                        ? 'Piezas que vienen de producción. Sube fotos y publícalas.'
+                        : 'Stock y portafolio en una sola ficha.'}
                 </p>
             </div>
 
@@ -380,10 +787,54 @@ const ProductoWebAdmin = () => {
                 </div>
             )}
 
-            {ok && (
-                <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs px-3.5 py-2.5 rounded-lg mb-4 flex items-center gap-2">
-                    <FaCheck className="text-emerald-500" />
-                    <span>{ok}</span>
+            {resultado && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-5">
+                    <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                            <FaCheck size={13} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <h2 className="text-base font-bold text-emerald-800">
+                                {resultado.estado === 'publicado' ? 'Publicado ✓' : 'Guardado ✓'}
+                            </h2>
+                            <p className="text-sm font-medium text-emerald-900 mt-0.5 break-words">
+                                {resultado.titulo}
+                            </p>
+                            <p className="text-xs text-emerald-700 mt-1">
+                                {resultado.mensaje}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2 mt-4">
+                        {resultado.siguienteId && (
+                            <button
+                                type="button"
+                                onClick={abrirSiguientePendiente}
+                                className="flex-1 min-h-[44px] px-4 rounded-lg bg-stone-900 text-white text-xs sm:text-sm font-semibold hover:opacity-90 transition-opacity"
+                            >
+                                Siguiente pendiente
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setResultado(null)}
+                            className={`flex-1 min-h-[44px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                                resultado.siguienteId
+                                    ? 'bg-white border border-stone-300 text-stone-700 hover:bg-stone-50'
+                                    : 'bg-stone-900 text-white hover:opacity-90'
+                            }`}
+                        >
+                            Listo
+                        </button>
+                        {modoFlujo && (
+                            <Link
+                                to="/produccion"
+                                className="flex-1 min-h-[44px] px-4 rounded-lg bg-white border border-stone-300 text-stone-700 text-xs sm:text-sm font-semibold hover:bg-stone-50 flex items-center justify-center"
+                            >
+                                Volver a producción
+                            </Link>
+                        )}
+                    </div>
                 </div>
             )}
 
@@ -395,37 +846,31 @@ const ProductoWebAdmin = () => {
                     className="w-full text-sm bg-stone-50 border border-stone-200 rounded-lg px-3 py-2.5 text-stone-800 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
                 >
                     <option value="">Elegir pieza...</option>
-                    {pendientes.length > 0 && (
-                        <optgroup label={`Pendientes (${pendientes.length})`}>
-                            {pendientes.map(p => (
-                                <option key={`pend-${p.id}`} value={p.id}>
-                                    {formatearTitulo(p.titulo)} · {p.is_ready_to_ship ? 'Stock' : 'Portafolio'}
-                                </option>
-                            ))}
-                        </optgroup>
-                    )}
-                    <optgroup label={`En stock (${enStock.length})`}>
-                        {enStock.map(p => (
-                            <option key={`stock-${p.id}`} value={p.id}>{formatearTitulo(p.titulo)}</option>
-                        ))}
-                    </optgroup>
-                    <optgroup label={`Solo portafolio (${soloPortafolio.length})`}>
-                        {soloPortafolio.map(p => (
-                            <option key={`port-${p.id}`} value={p.id}>{formatearTitulo(p.titulo)}</option>
-                        ))}
-                    </optgroup>
+                    {selectorGrupos.map(grupo => (
+                        grupo.items.length > 0 ? (
+                            <optgroup key={grupo.key} label={grupo.label}>
+                                {grupo.items.map(p => (
+                                    <option key={`${grupo.key}-${p.id}`} value={p.id}>
+                                        {formatearTitulo(p.titulo)} · {p.is_ready_to_ship ? 'Stock' : 'Portafolio'}
+                                    </option>
+                                ))}
+                            </optgroup>
+                        ) : null
+                    ))}
                 </select>
 
-                <button
-                    type="button"
-                    onClick={abrirNueva}
-                    className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg border border-stone-900 bg-white text-stone-900 text-xs sm:text-sm font-semibold hover:bg-stone-50 transition-colors"
-                >
-                    <FaPlus className="text-[10px]" />
-                    <span>Nueva pieza de portafolio</span>
-                </button>
+                {(!modoFlujo || verTodoCatalogo) && (
+                    <button
+                        type="button"
+                        onClick={abrirNueva}
+                        className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg border border-stone-900 bg-white text-stone-900 text-xs sm:text-sm font-semibold hover:bg-stone-50 transition-colors"
+                    >
+                        <FaPlus className="text-[10px]" />
+                        <span>Nueva pieza de portafolio</span>
+                    </button>
+                )}
 
-                {pendientes.length > 0 && (
+                {!modoFlujo && pendientes.length > 0 && (
                     <div>
                         <button
                             type="button"
@@ -457,7 +902,7 @@ const ProductoWebAdmin = () => {
             </div>
 
             {/* FORMULARIO ÚNICO POR PASOS */}
-            {(selected || esNuevo) && form ? (
+            {!resultado && (selected || esNuevo) && form ? (
                 <div className="bg-white border border-stone-200/90 rounded-2xl shadow-xs overflow-hidden mb-6">
                     <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between gap-3 bg-stone-50/40">
                         <div className="min-w-0">
@@ -469,6 +914,11 @@ const ProductoWebAdmin = () => {
                                     {esStock ? 'Stock' : 'Solo portafolio'}
                                 </span>
                                 {esVinculado && <>Código ERP: <span className="font-mono">{selected.codigo_produccion}</span></>}
+                                {hayCambios && (
+                                    <span className="inline-block ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                                        Cambios sin guardar
+                                    </span>
+                                )}
                             </p>
                         </div>
                         <button
@@ -490,8 +940,8 @@ const ProductoWebAdmin = () => {
                                 <button
                                     key={p.n}
                                     type="button"
-                                    onClick={() => !bloqueado && setStep(p.n)}
-                                    disabled={bloqueado}
+                                    onClick={() => irAPaso(p.n)}
+                                    disabled={bloqueado || bloqueoPaso || saving}
                                     className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition-colors ${
                                         activo
                                             ? 'bg-stone-900 text-white border-stone-900'
@@ -710,8 +1160,9 @@ const ProductoWebAdmin = () => {
                             {step > 1 ? (
                                 <button
                                     type="button"
-                                    onClick={() => setStep(prev => Math.max(1, prev - 1))}
-                                    className="px-4 py-2.5 rounded-lg text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition-colors"
+                                    onClick={retroceder}
+                                    disabled={bloqueoPaso || saving}
+                                    className="px-4 py-2.5 rounded-lg text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     Anterior
                                 </button>
@@ -721,7 +1172,7 @@ const ProductoWebAdmin = () => {
                                 <button
                                     type="button"
                                     onClick={avanzar}
-                                    disabled={!pasoOk(step)}
+                                    disabled={bloqueoPaso || saving || !pasoOk(step)}
                                     className="px-6 py-2.5 rounded-lg text-xs sm:text-sm font-medium bg-stone-900 text-white hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     Siguiente
@@ -729,7 +1180,7 @@ const ProductoWebAdmin = () => {
                             ) : (
                                 <button
                                     type="submit"
-                                    disabled={saving || !paso1Ok || !paso2Ok || !paso3Ok}
+                                    disabled={saving || bloqueoPaso || !paso1Ok || !paso2Ok || !paso3Ok}
                                     className="px-6 py-2.5 rounded-lg text-xs sm:text-sm font-medium bg-stone-900 text-white hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     {saving ? 'Guardando...' : esNuevo ? 'Crear pieza de portafolio' : 'Guardar cambios'}
@@ -738,14 +1189,14 @@ const ProductoWebAdmin = () => {
                         </div>
                     </form>
                 </div>
-            ) : (
+            ) : !resultado ? (
                 <div className="bg-white border border-stone-200/90 rounded-2xl p-5 mb-6">
                     <h2 className="text-sm font-medium text-stone-800">Elige una pieza arriba</h2>
                     <p className="text-xs text-stone-500 mt-1">
                         Ábrela para editar fotos, título, material, precio y publicación en un solo lugar.
                         Para una pieza nueva que no es de stock, usa <strong>Nueva pieza de portafolio</strong>.
                     </p>
-                    {pendientes.length > 0 && (
+                    {!modoFlujo && pendientes.length > 0 && (
                         <button
                             type="button"
                             onClick={() => setShowPendientes(true)}
@@ -755,82 +1206,33 @@ const ProductoWebAdmin = () => {
                         </button>
                     )}
                 </div>
+            ) : null}
+
+            {/* LISTA: en modo flujo solo la cola de pendientes, con opción de abrir todo el catálogo */}
+            {modoFlujo && (
+                <div className="bg-white border border-stone-200 rounded-xl p-3 mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setShowLista(v => !v)}
+                        className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-lg text-xs font-semibold text-stone-800 bg-stone-50 border border-stone-200 hover:bg-stone-100"
+                    >
+                        <span>Por publicar ({piezasEnFlujo.length})</span>
+                        {showLista ? <FaChevronUp className="text-[10px]" /> : <FaChevronDown className="text-[10px]" />}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setVerTodoCatalogo(v => !v);
+                            setShowLista(true);
+                        }}
+                        className="min-h-[40px] px-3 rounded-lg text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                    >
+                        {verTodoCatalogo ? 'Ver solo pendientes' : `Todo el catálogo (${productos.length})`}
+                    </button>
+                </div>
             )}
 
-            {/* LISTA SIMPLE */}
-            <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
-                <div className="p-3 border-b border-stone-100 space-y-2">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                            type="text"
-                            placeholder="Buscar por producto..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                        />
-                        <select
-                            value={filterMaterial}
-                            onChange={(e) => setFilterMaterial(e.target.value)}
-                            className="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-                        >
-                            <option value="">Todos los materiales</option>
-                            {materiales.map(mat => (
-                                <option key={mat.id} value={mat.id}>{mat.nombre}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-stone-400">
-                        <span>{visiblesLista.length} de {productos.length} piezas</span>
-                        <span>Últimas ingresadas primero</span>
-                    </div>
-                </div>
-                <div className="divide-y divide-stone-100">
-                    {visiblesLista.length === 0 ? (
-                        <p className="px-4 py-6 text-center text-xs text-stone-400">Sin resultados.</p>
-                    ) : visiblesLista.map(p => {
-                        const pendiente = esPendiente(p);
-                        return (
-                            <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => seleccionar(p.id)}
-                                className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-stone-50 transition-colors ${selectedId === p.id ? 'bg-stone-50' : ''}`}
-                            >
-                                <div className="h-11 w-11 rounded-lg overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center flex-shrink-0">
-                                    {p.imagen_principal_url ? (
-                                        <img
-                                            src={getSupabaseThumbUrl(p.imagen_principal_url, 120)}
-                                            alt={p.titulo}
-                                            loading="lazy"
-                                            className="h-full w-full object-cover"
-                                        />
-                                    ) : (
-                                        <span className="text-[9px] text-stone-400 text-center leading-tight">Sin foto</span>
-                                    )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="text-xs font-medium text-stone-800 truncate">
-                                            {formatearTitulo(p.titulo)}
-                                        </span>
-                                        {p.is_novedoso && <span className="text-amber-500 text-[10px]">★</span>}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] text-stone-500">
-                                        <span>{p.is_ready_to_ship ? `Stock · ${p.stock_quantity ?? 0}` : 'Solo portafolio'}</span>
-                                        {p.is_ready_to_ship && p.en_portafolio && (
-                                            <span className="px-1.5 rounded bg-emerald-50 text-emerald-700">Portafolio</span>
-                                        )}
-                                        {pendiente && (
-                                            <span className="px-1.5 rounded bg-amber-100 text-amber-700 font-semibold">Por completar</span>
-                                        )}
-                                    </div>
-                                </div>
-                                <FaEdit className="text-stone-400 text-xs flex-shrink-0" />
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
+            {(!modoFlujo || showLista) && listaContenido}
         </div>
     );
 };

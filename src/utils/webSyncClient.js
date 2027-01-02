@@ -11,6 +11,7 @@ import { neon } from '@neondatabase/serverless';
 import { supabase } from '../supabaseClient';
 import { productosExternosDB } from './productosExternosNeonClient';
 import { obtenerPrecioOferta } from './precioVenta';
+import { esLinkEnFlujo } from './estadoPieza';
 
 const sql = neon(import.meta.env.VITE_DATABASE_URL);
 
@@ -136,6 +137,29 @@ export async function getVinculosWeb() {
   } catch (error) {
     console.warn('No se pudo leer web_producto_vinculo:', error.message);
     return [];
+  }
+}
+
+// Conteo liviano de piezas que llegaron desde producción y siguen pendientes
+// de publicar en la web. Se usa para los avisos del inicio ERP.
+export async function getConteoPendientesFlujoWeb() {
+  try {
+    const links = await getVinculosWeb();
+    const ids = links
+      .filter(esLinkEnFlujo)
+      .map((link) => Number(link.web_id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    if (ids.length === 0) return 0;
+
+    const { data, error } = await supabase
+      .from('productos')
+      .select('id')
+      .in('id', ids);
+    if (error) throw error;
+    return (data || []).length;
+  } catch (error) {
+    console.warn('No se pudo contar pendientes web:', error.message);
+    return 0;
   }
 }
 

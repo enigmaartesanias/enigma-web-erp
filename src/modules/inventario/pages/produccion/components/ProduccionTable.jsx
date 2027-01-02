@@ -86,7 +86,7 @@ const ProduccionTable = ({
                                     {item.nombre_cliente ? item.nombre_cliente.split(' ')[0] : '-'}
                                 </td>
 
-                                <td className="px-3 py-2 text-sm text-gray-800 font-bold uppercase">
+                                <td className="px-3 py-2 text-sm text-gray-800 font-bold">
                                     {item.nombre_producto || `${item.tipo_producto} – ${item.metal}`}
                                     {item.estado_produccion === 'terminado' && (
                                         <span className="lg:hidden block mt-1 text-[10px] font-semibold text-emerald-700 normal-case">

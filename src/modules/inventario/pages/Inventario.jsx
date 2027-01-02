@@ -4,6 +4,7 @@ import { productosExternosDB } from '../../../utils/productosExternosNeonClient'
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { FaPlus, FaEdit, FaArrowLeft, FaBox, FaChevronDown, FaChevronUp, FaHistory, FaSlidersH, FaArchive, FaGlobe, FaClipboardCheck } from 'react-icons/fa';
 import { getVinculosWeb, sincronizarProductoPorId } from '../../../utils/webSyncClient';
+import { getEstadoPiezaWeb } from '../../../utils/estadoPieza';
 import { obtenerPrecioOferta, obtenerPrecioVenta, normalizarOfertaParaGuardar } from '../../../utils/precioVenta';
 import toast, { Toaster } from 'react-hot-toast';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
@@ -172,16 +173,7 @@ export default function Inventario() {
 
     const getEstadoWeb = (p) => {
         const link = vinculosPorCodigo[String(p.codigo_usuario || '').trim().toUpperCase()];
-        if (!link) {
-            return { label: 'Solo ERP', cls: 'bg-gray-100 text-gray-500 border-gray-200', enWeb: false };
-        }
-        if (link.estado_publicacion === 'publicado') {
-            return { label: 'Publicado web', cls: 'bg-sky-50 text-sky-700 border-sky-100', enWeb: true };
-        }
-        if (link.estado_publicacion === 'agotado') {
-            return { label: 'Agotado web', cls: 'bg-amber-50 text-amber-700 border-amber-100', enWeb: true };
-        }
-        return { label: 'Borrador web', cls: 'bg-sky-50 text-sky-700 border-sky-100', enWeb: true };
+        return getEstadoPiezaWeb(p, link);
     };
 
     // ── Grid filtrado (ordenado por fecha de ingreso reciente: lo último ingresado primero) ──
@@ -191,8 +183,11 @@ export default function Inventario() {
             (p.codigo_usuario?.toLowerCase().includes(searchTerm.toLowerCase()));
         const matchesCategory = !selectedCategory || (p.categoria?.toUpperCase() === selectedCategory);
         const matchesMetal = !selectedMetal || (p.material?.toUpperCase() === selectedMetal);
-        const enWeb = getEstadoWeb(p).enWeb;
-        const matchesWeb = filtroWeb === 'all' || (filtroWeb === 'en_web' ? enWeb : !enWeb);
+        const estadoWeb = getEstadoWeb(p);
+        const matchesWeb = filtroWeb === 'all'
+            || (filtroWeb === 'en_web' ? estadoWeb.enWeb
+                : filtroWeb === 'pendientes' ? estadoWeb.pendiente
+                    : filtroWeb === 'sin_web' ? !estadoWeb.enWeb : true);
         return matchesSearch && matchesCategory && matchesMetal && matchesWeb;
     });
 
@@ -385,8 +380,9 @@ export default function Inventario() {
                         className="px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-gray-300"
                     >
                         <option value="all">Todos (web y ERP)</option>
-                        <option value="sin_web">No está en la web</option>
                         <option value="en_web">Ya está en la web</option>
+                        <option value="pendientes">Pendientes de publicar</option>
+                        <option value="sin_web">No está en la web</option>
                     </select>
                 </div>
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { produccionDB } from '../../../utils/produccionNeonClient';
 import { materialesDB } from '../../../utils/materialesNeonClient';
 import { productosExternosDB } from '../../../utils/productosExternosNeonClient';
+import { enviarProductoAWeb } from '../../../utils/webSyncClient';
 import { getLocalDate } from '../../../utils/dateUtils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FaArrowLeft, FaTrash } from 'react-icons/fa';
@@ -49,6 +50,8 @@ const Produccion = () => {
     // Modal Registrar Costos al Finalizar
     const [showCostosModal, setShowCostosModal] = useState(false);
     const [itemToFinish, setItemToFinish] = useState(null);
+    // Destino de una producción STOCK: 'stock_web' (recomendado) o 'solo_stock'.
+    const [destinoWeb, setDestinoWeb] = useState('stock_web');
     const [costosFormData, setCostosFormData] = useState({
         costo_insumos_extra: '',
         peso_material_gramos: '',
@@ -179,11 +182,11 @@ const Produccion = () => {
         }
     }, [pedidosPendientes, pedidosPendientesLoaded, urlPedidoId, navigate, location.search]);
 
-    // 🔠 AUTOMATIZACIÓN: FORZAR MAYÚSCULAS EN ENTRADA
+    // El título del producto y las observaciones conservan la capitalización
+    // escrita por el usuario. Solo el código interno se normaliza a mayúsculas.
     const handleChange = (e) => {
         const { name, value } = e.target;
-        const camposMayusculas = ['nombre_producto', 'observaciones', 'codigo_producto'];
-        const valFinal = camposMayusculas.includes(name) ? value.toUpperCase() : value;
+        const valFinal = name === 'codigo_producto' ? value.toUpperCase() : value;
 
         setFormData(prev => ({
             ...prev,
@@ -275,7 +278,7 @@ const Produccion = () => {
             precio_venta_unitario: item.precio_venta_unitario || '',
             metal: item.metal || 'Plata',
             tipo_producto: item.tipo_producto || 'Anillo',
-            nombre_producto: (item.nombre_producto || '').toUpperCase(),
+            nombre_producto: item.nombre_producto || '',
             cantidad: item.cantidad || '',
             costo_materiales: item.costo_materiales || 0,
             mano_de_obra: item.mano_de_obra || 0,
@@ -283,7 +286,7 @@ const Produccion = () => {
             otros_gastos: item.otros_gastos || 0,
             costo_insumos_extra: item.costo_insumos_extra || 0,
             estado_produccion: item.estado_produccion || 'en_proceso',
-            observaciones: (item.observaciones || '').toUpperCase(),
+            observaciones: item.observaciones || '',
             codigo_producto: item.codigo_producto || '',
             fecha_produccion: item.fecha_produccion || getLocalDate(),
             complejidad: (item.complejidad === 'Alta' || item.complejidad === 'Compleja') ? 'Alta' : 'Normal',
@@ -385,6 +388,7 @@ const Produccion = () => {
         const esPedido = item.tipo_produccion === 'PEDIDO';
         const precioPedido = parseFloat(item.precio_venta_unitario) || 0;
         setItemToFinish(item);
+        setDestinoWeb('stock_web');
         setCostosFormData({
             costo_insumos_extra: insumosPorPieza > 0 ? String(Number(insumosPorPieza.toFixed(2))) : '',
             peso_material_gramos: item.peso_material_gramos ? String(item.peso_material_gramos) : '',
@@ -462,22 +466,28 @@ const Produccion = () => {
 
             await produccionDB.updateEstado(itemToFinish.id_produccion, 'terminado');
 
+            let webDestino = null;
+            let avisoWeb = null;
+
             if (itemToFinish.tipo_produccion === 'STOCK') {
                 await produccionDB.marcarPendienteInventario(itemToFinish.id_produccion);
 
-                // Fase 2: la producción de STOCK entra al inventario automáticamente
-                // con el precio de venta ingresado manualmente en el modal de costos.
+                // La producción de STOCK entra al inventario automáticamente.
+                // Si el destino es "Stock + Web", también se crea la ficha web
+                // pendiente (fila oculta) y se abre directo el formulario de fotos.
                 try {
                     const categoria = itemToFinish.tipo_producto || 'Otros';
                     const material = itemToFinish.metal || '';
                     const cantidad = parseInt(itemToFinish.cantidad, 10) || 1;
+                    const tituloPieza = String(itemToFinish.nombre_producto || '').trim()
+                        || `${categoria} de ${material}`;
 
                     // Un modelo = un código. Si ya existe una pieza con el mismo
                     // nombre/categoría/material, sumamos cantidad a ese código.
                     const normalizaNombre = (v) => String(v || '').trim().toUpperCase();
                     const existentes = await productosExternosDB.buscarPorCategoriaMaterial(categoria, material, 50);
                     const mismoModelo = existentes.find(
-                        (p) => normalizaNombre(p.nombre) === normalizaNombre(itemToFinish.nombre_producto)
+                        (p) => normalizaNombre(p.nombre) === normalizaNombre(tituloPieza)
                     );
                     const codigo = mismoModelo?.codigo_usuario
                         || (await productosExternosDB.getNextCodigo(categoria, material)).codigo;
@@ -487,7 +497,7 @@ const Produccion = () => {
                         cantidad,
                         precio: precioVentaManual,
                         costo: calculoAvanzadoLive.costoUnitarioCalculado || 0,
-                        nombre: itemToFinish.nombre_producto || `${categoria} de ${material}`,
+                        nombre: tituloPieza,
                         categoria,
                         material,
                         lote: itemToFinish.codigo_correlativo || `PR-${String(itemToFinish.id_produccion).padStart(4, '0')}`,
@@ -498,10 +508,25 @@ const Produccion = () => {
                     if (creado) {
                         await produccionDB.markAsTransferred(itemToFinish.id_produccion, creado.id);
                         await produccionDB.marcarIngresadoInventario(itemToFinish.id_produccion);
-                        toast.success(
-                            `✅ Terminado e ingresado al stock (${codigo} · +${cantidad} · S/ ${precioVentaManual.toFixed(2)}).`,
-                            { duration: 5500 }
-                        );
+
+                        if (destinoWeb === 'stock_web') {
+                            try {
+                                const web = await enviarProductoAWeb(creado, { estado: 'borrador' });
+                                webDestino = { id: web.id, codigo };
+                                toast.success(
+                                    `✅ Terminado e ingresado al stock (${codigo}). Abriendo la ficha web para fotos y publicación...`,
+                                    { duration: 4500 }
+                                );
+                            } catch (webError) {
+                                console.error('No se pudo crear la ficha web:', webError);
+                                avisoWeb = `Producción terminada e ingresada al stock (${codigo}), pero no se pudo crear la ficha web: ${webError.message || 'error'}. Puedes enviarla desde Inventario.`;
+                            }
+                        } else {
+                            toast.success(
+                                `✅ Terminado e ingresado al stock (${codigo} · +${cantidad} · S/ ${precioVentaManual.toFixed(2)}). Solo stock, sin envío a web.`,
+                                { duration: 5500 }
+                            );
+                        }
                     }
                 } catch (stockError) {
                     console.error('No se pudo ingresar automáticamente al stock:', stockError);
@@ -517,6 +542,13 @@ const Produccion = () => {
             refrescar();
             setShowCostosModal(false);
             setItemToFinish(null);
+
+            if (avisoWeb) {
+                toast(avisoWeb, { icon: '⚠️', duration: 7000 });
+            }
+            if (webDestino) {
+                navigate(`/admin/productos?flujo=1&web=${encodeURIComponent(webDestino.id)}&codigo=${encodeURIComponent(webDestino.codigo)}`);
+            }
         } catch (error) {
             if (consumo) {
                 try {
@@ -555,7 +587,7 @@ const Produccion = () => {
                 const payload = {
                     metal: formData.metal,
                     tipo_producto: formData.tipo_producto,
-                    nombre_producto: formData.nombre_producto.toUpperCase(),
+                    nombre_producto: (formData.nombre_producto || '').trim(),
                     cantidad: parseInt(formData.cantidad),
                     costo_materiales: parseFloat(formData.costo_materiales) || 0,
                     mano_de_obra: parseFloat(formData.mano_de_obra) || 0,
@@ -563,7 +595,7 @@ const Produccion = () => {
                     otros_gastos: parseFloat(formData.otros_gastos) || 0,
                     costo_insumos_extra: parseFloat(formData.costo_insumos_extra) || 0,
                     estado_produccion: formData.estado_produccion,
-                    observaciones: (formData.observaciones || '').toUpperCase(),
+                    observaciones: (formData.observaciones || '').trim(),
                     codigo_producto: formData.codigo_producto,
                     fecha_produccion: formData.fecha_produccion,
                     complejidad: formData.complejidad,
@@ -627,7 +659,7 @@ const Produccion = () => {
                     tipo_produccion: formData.tipo_produccion,
                     metal: formData.metal,
                     tipo_producto: formData.tipo_producto,
-                    nombre_producto: formData.nombre_producto.toUpperCase(),
+                    nombre_producto: (formData.nombre_producto || '').trim(),
                     cantidad: parseInt(formData.cantidad),
                     costo_materiales: 0,
                     mano_de_obra: 0,
@@ -637,7 +669,7 @@ const Produccion = () => {
                     // Toda producción nueva nace "en proceso". Solo se termina
                     // desde el modal de costos, que dispara el ingreso a stock.
                     estado_produccion: 'en_proceso',
-                    observaciones: (formData.observaciones || '').toUpperCase(),
+                    observaciones: (formData.observaciones || '').trim(),
                     codigo_producto: formData.codigo_producto,
                     fecha_produccion: formData.fecha_produccion,
                     complejidad: formData.complejidad,
@@ -774,6 +806,8 @@ const Produccion = () => {
                 costosFormData={costosFormData}
                 setCostosFormData={setCostosFormData}
                 calculoAvanzadoLive={calculoAvanzadoLive}
+                destino={destinoWeb}
+                onCambiarDestino={setDestinoWeb}
                 loading={loading}
                 onClose={() => { setShowCostosModal(false); setItemToFinish(null); }}
                 onConfirm={handleConfirmTerminarWithCostos}

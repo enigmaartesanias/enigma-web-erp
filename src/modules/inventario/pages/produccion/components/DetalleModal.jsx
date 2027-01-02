@@ -37,7 +37,7 @@ const DetalleModal = ({
                 <div className="p-4 space-y-3 text-xs overflow-y-auto">
                     <div className="flex justify-between items-start gap-3">
                         <div className="min-w-0">
-                            <h4 className="text-sm font-bold text-gray-900 uppercase break-words">
+                            <h4 className="text-sm font-bold text-gray-900 break-words">
                                 {selectedItem.nombre_producto || selectedItem.tipo_producto}
                             </h4>
                             <p className="text-gray-500 uppercase mt-0.5">

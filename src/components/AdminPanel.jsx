@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { Image, ShoppingBag, LogOut, ChevronRight, Star, ArrowLeft, Package, NotebookPen, FileText } from 'lucide-react';
+import { esPendienteCompletar } from '../utils/estadoPieza';
 
 import logoBlanco from '../assets/logo-blanco.png';
 
@@ -20,13 +21,7 @@ const AdminPanel = () => {
           .from('productos')
           .select('is_ready_to_ship, activo, imagen_principal_url');
         if (!activo) return;
-        const rows = data || [];
-        setPendientes(
-          rows.filter((p) => p.is_ready_to_ship === true
-            && (p.activo === false || !p.imagen_principal_url)).length +
-          rows.filter((p) => p.is_ready_to_ship !== true
-            && p.activo === false && !p.imagen_principal_url).length
-        );
+        setPendientes((data || []).filter(esPendienteCompletar).length);
       } catch {
         // El aviso es opcional; no bloquea el panel.
       }

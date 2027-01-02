@@ -23,7 +23,7 @@ import {
     FaPlus
 } from 'react-icons/fa';
 
-const inputClass = 'w-full text-xs sm:text-sm bg-stone-50/50 border border-stone-200 rounded-lg px-3 py-2 text-stone-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400 transition-colors';
+const inputClass = 'w-full text-base sm:text-sm bg-stone-50 border border-stone-300 rounded-lg px-3 py-3 text-stone-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-400 transition-colors';
 
 const PASOS = [
     { n: 1, label: 'Datos' },
@@ -1023,9 +1023,10 @@ const ProductoWebAdmin = () => {
                                         name="descripcion"
                                         value={form.descripcion}
                                         onChange={cambiarCampo}
-                                        rows="3"
+                                        rows="5"
                                         placeholder="Descripción de la pieza..."
                                         className={inputClass}
+                                        style={{ minHeight: '120px', resize: 'vertical' }}
                                     />
                                 </div>
                             </>

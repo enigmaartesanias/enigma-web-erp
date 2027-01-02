@@ -34,7 +34,6 @@ const Produccion = () => {
         refrescar
     } = useProduccionData();
     const [editingId, setEditingId] = useState(null);
-    const [filterType, setFilterType] = useState('pedidos');
     const [searchTerm, setSearchTerm] = useState('');
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
@@ -695,24 +694,11 @@ const Produccion = () => {
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [filterType, searchTerm]);
+    }, [searchTerm]);
 
     const activeProduccion = produccion.filter(isActiveProduccion);
 
-    const tabCounts = useMemo(() => {
-        const active = produccion.filter(isActiveProduccion);
-        return {
-            pedidos: active.filter(p => p.tipo_produccion === 'PEDIDO').length,
-            stock: active.filter(p => p.tipo_produccion === 'STOCK').length,
-            todos: active.length
-        };
-    }, [produccion]);
-
     const filteredProduccion = activeProduccion.filter(p => {
-        let matchesType = true;
-        if (filterType === 'stock') matchesType = p.tipo_produccion === 'STOCK';
-        if (filterType === 'pedidos') matchesType = p.tipo_produccion === 'PEDIDO';
-
         let matchesSearch = true;
         if (searchTerm) {
             const term = searchTerm.toLowerCase();
@@ -722,7 +708,7 @@ const Produccion = () => {
                 p.tipo_producto?.toLowerCase().includes(term) ||
                 p.nombre_cliente?.toLowerCase().includes(term);
         }
-        return matchesType && matchesSearch;
+        return matchesSearch;
     }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
     const itemsPerPage = 10;
@@ -770,9 +756,6 @@ const Produccion = () => {
 
             {/* Tabla de Registros */}
             <ProduccionTable
-                filterType={filterType}
-                setFilterType={setFilterType}
-                tabCounts={tabCounts}
                 searchTerm={searchTerm}
                 setSearchTerm={setSearchTerm}
                 produccion={paginatedProduccion}

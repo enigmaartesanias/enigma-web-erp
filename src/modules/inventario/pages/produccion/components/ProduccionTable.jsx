@@ -33,21 +33,6 @@ const ProduccionTable = ({
             <h3 className="text-2xl font-bold mb-4 text-gray-800">Registros de Producción</h3>
 
             <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
-                <div className="flex flex-nowrap gap-1.5 sm:gap-2">
-                    <button onClick={() => setFilterType('pedidos')} className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-md text-[11px] sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${filterType === 'pedidos' ? 'bg-amber-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
-                        Pedidos
-                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold ${filterType === 'pedidos' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.pedidos}</span>
-                    </button>
-                    <button onClick={() => setFilterType('stock')} className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-md text-[11px] sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${filterType === 'stock' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
-                        Stock
-                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold ${filterType === 'stock' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.stock}</span>
-                    </button>
-                    <button onClick={() => setFilterType('todos')} className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-md text-[11px] sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${filterType === 'todos' ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
-                        Todos
-                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold ${filterType === 'todos' ? 'bg-white/20 text-white' : 'bg-gray-300 text-gray-700'}`}>{tabCounts.todos}</span>
-                    </button>
-                </div>
-
                 <input
                     type="text"
                     placeholder="Buscar..."

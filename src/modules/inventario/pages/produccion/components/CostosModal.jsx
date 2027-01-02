@@ -121,12 +121,12 @@ const CostosModal = ({
 
     return (
         <div
-            className="fixed inset-0 flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in"
+            className="fixed inset-0 flex items-center justify-center sm:p-4 animate-in fade-in"
             style={{ zIndex: 70, backgroundColor: 'rgba(9, 9, 12, 0.78)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
         >
             <div
-                className="bg-white w-full h-[94vh] sm:h-auto sm:max-h-[92vh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col border border-gray-300 overflow-hidden"
-                style={{ maxWidth: '520px' }}
+                className="bg-white w-full max-h-[90vh] sm:max-h-[85vh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col border border-gray-300 overflow-hidden"
+                style={{ maxWidth: '520px', maxHeight: '90vh' }}
             >
                 {/* Encabezado */}
                 <div
@@ -173,7 +173,7 @@ const CostosModal = ({
                 </div>
 
                 {/* Contenido desplazable */}
-                <div className="p-4 space-y-4 overflow-y-auto flex-1">
+                <div className="p-4 space-y-4 overflow-y-auto flex-1" style={{ minHeight: 0 }}>
                     {/* Datos del trabajo real */}
                     <div style={{ backgroundColor: '#f8fafc' }} className="p-4 rounded-2xl border border-gray-200 space-y-4">
                         <h4 style={{ fontSize: '14px' }} className="font-bold text-gray-800 flex items-center gap-2">

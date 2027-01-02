@@ -285,14 +285,14 @@ const ProductoEdit = () => {
                                 value={formData.nombre}
                                 onChange={handleChange}
                                 disabled={isFromProduction}
-                                className={`w-full px-3 py-2 border rounded-lg text-sm transition-all outline-none ${isFromProduction ? 'bg-gray-50 text-gray-600 border-gray-100 font-medium' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
+                                className={`w-full px-3 py-3 border rounded-lg text-base transition-all outline-none ${isFromProduction ? 'bg-gray-50 text-gray-800 border-gray-100 font-medium' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
                             />
                         </div>
                         
                         <div>
                             <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Tipo de Producto</label>
                             {isFromProduction ? (
-                                <div className="w-full px-3 py-2 border border-gray-100 rounded-lg text-sm bg-gray-50 text-gray-600 font-medium uppercase">
+                                <div className="w-full px-3 py-3 border border-gray-100 rounded-lg text-base bg-gray-50 text-gray-800 font-medium uppercase">
                                     {formData.categoria}
                                 </div>
                             ) : (
@@ -317,7 +317,7 @@ const ProductoEdit = () => {
                                 onChange={handleChange}
                                 disabled={isFromProduction}
                                 placeholder=""
-                                className={`w-full px-3 py-2 border rounded-lg text-sm transition-all outline-none ${isFromProduction ? 'bg-gray-50 text-gray-600 border-gray-100 font-medium' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
+                                className={`w-full px-3 py-3 border rounded-lg text-base transition-all outline-none ${isFromProduction ? 'bg-gray-50 text-gray-800 border-gray-100 font-medium' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
                             />
                         </div>
 
@@ -352,7 +352,7 @@ const ProductoEdit = () => {
                                 value={formData.lote}
                                 onChange={handleChange}
                                 placeholder="Ej: L001"
-                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-500 transition-colors outline-none uppercase"
+                                className="w-full px-3 py-3 bg-gray-50 border border-gray-200 rounded-lg text-base font-mono focus:ring-2 focus:ring-blue-500 transition-colors outline-none uppercase"
                             />
                         </div>
                     </div>
@@ -374,7 +374,7 @@ const ProductoEdit = () => {
                                 name="costo"
                                 value={formData.costo}
                                 onChange={handleChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-center text-sm transition-all outline-none focus:ring-1 focus:ring-blue-500"
+                                className="w-full px-3 py-3 border border-gray-300 rounded-lg text-center text-base transition-all outline-none focus:ring-1 focus:ring-blue-500"
                             />
                             {isFromProduction && (
                                 <p className="text-[9px] text-gray-400 mt-1 leading-tight">Puedes corregirlo si el costo de producción quedó mal.</p>
@@ -387,7 +387,7 @@ const ProductoEdit = () => {
                                 name="precio"
                                 value={formData.precio}
                                 onChange={handleChange}
-                                className="w-full px-3 py-2 border border-blue-200 bg-blue-50/30 rounded-lg text-center text-sm font-bold text-blue-700 focus:ring-1 focus:ring-blue-500 outline-none"
+                                className="w-full px-3 py-3 border border-blue-200 bg-blue-50/30 rounded-lg text-center text-base font-bold text-blue-700 focus:ring-1 focus:ring-blue-500 outline-none"
                             />
                         </div>
                     </div>
@@ -400,7 +400,7 @@ const ProductoEdit = () => {
                             value={formData.precio_adicional}
                             onChange={handleChange}
                             placeholder="Sin oferta"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:ring-blue-500 outline-none"
+                            className="w-full px-3 py-3 border border-gray-300 rounded-lg text-base focus:ring-1 focus:ring-blue-500 outline-none"
                         />
                         <p className="text-[9px] text-gray-400 mt-1 leading-tight">
                             Debe ser menor al precio de venta. La web muestra este precio como oferta y ventas lo usa por defecto.
@@ -416,8 +416,8 @@ const ProductoEdit = () => {
                         value={formData.descripcion}
                         onChange={handleChange}
                         disabled={isFromProduction}
-                        rows="2"
-                        className={`w-full px-3 py-2 border rounded-lg text-xs transition-all outline-none resize-none ${isFromProduction ? 'bg-gray-50 text-gray-500 border-gray-100 italic' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
+                        rows="4"
+                        className={`w-full px-3 py-3 border rounded-lg text-base transition-all outline-none resize-none ${isFromProduction ? 'bg-gray-50 text-gray-800 border-gray-100' : 'border-gray-300 focus:ring-1 focus:ring-blue-500'}`}
                         placeholder="Sin notas añadidas..."
                     />
                 </div>

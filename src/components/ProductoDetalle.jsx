@@ -5,6 +5,7 @@ import { esVisibleEnWeb, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
 
 import ImageModal from './ImageModal';
+import OfertaBadge from './OfertaBadge';
 
 // ── Constantes de conversión internacional ──
 const FACTOR_AMERICA = 0.4500;
@@ -327,6 +328,7 @@ const ProductoDetalle = () => {
                 {/* ── Galería de imágenes ── */}
                 <div className="mb-6 producto-detalle-galeria">
                     <div className="relative galeria-main-container">
+                        {tieneOferta && <OfertaBadge />}
                         <img
                             key={currentSlide}
                             src={imageUrls[currentSlide]}
@@ -448,7 +450,7 @@ const ProductoDetalle = () => {
                                                 fontSize: '17px',
                                                 letterSpacing: '0.02em',
                                             }}
-                                            className="line-through text-stone-400 decoration-stone-300 font-light"
+                                            className="of-precio-antes font-light"
                                         >
                                             S/ {Number(producto.precio).toFixed(2)}
                                         </span>

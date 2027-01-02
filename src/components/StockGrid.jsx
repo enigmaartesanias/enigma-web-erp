@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { esStockInmediato, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
+import OfertaBadge from './OfertaBadge';
 
 /**
  * StockGrid: Piezas en taller con entrega inmediata — vitrina editorial.
@@ -69,8 +70,6 @@ const css = `
 .sg-card:hover .sg-img{transform:scale(1.035);}
 .sg-noimg{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;font-family:'Inter',sans-serif;font-size:11px;font-weight:300;color:#93877B;}
 
-.sg-badge{position:absolute;top:10px;left:10px;z-index:2;display:inline-flex;align-items:center;max-width:calc(100% - 20px);padding:5px 8px 4px;border-radius:1px;background:rgba(31,24,19,.92);color:#F4ECDF;font-family:'Inter',sans-serif;font-size:9px;font-weight:500;line-height:1.2;letter-spacing:.12em;text-transform:uppercase;pointer-events:none;}
-
 .sg-body{display:flex;flex-direction:column;flex:1;min-width:0;padding-top:11px;text-align:left;}
 
 .sg-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:500;line-height:1.2;letter-spacing:.005em;color:#241C16;text-decoration:none;transition:color .2s ease;}
@@ -82,7 +81,7 @@ const css = `
 .sg-foot{margin-top:auto;padding-top:7px;}
 .sg-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums;}
 .sg-price-now{font-size:14px;font-weight:500;line-height:1.2;letter-spacing:.01em;color:#241C16;}
-.sg-price-old{font-size:11.5px;font-weight:400;line-height:1.2;letter-spacing:.01em;color:#93877B;text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:#B8AB9C;}
+.sg-price-old{font-size:11.5px;font-weight:400;line-height:1.2;letter-spacing:.01em;font-variant-numeric:tabular-nums;}
 .sg-price-ask{font-family:'Inter',sans-serif;font-size:12px;font-weight:400;line-height:1.3;color:#6E6257;}
 
 .sg-more-wrap{text-align:center;margin-top:34px;}
@@ -95,7 +94,6 @@ const css = `
 @media (max-width:374px){
   .sg-wrap{padding:0 16px;}
   .sg-grid{gap:26px 12px;}
-  .sg-badge{top:8px;left:8px;max-width:calc(100% - 16px);padding:4px 6px 3px;font-size:8px;letter-spacing:.08em;}
   .sg-title{font-size:18px;}
   .sg-price-now{font-size:13.5px;}
   .sg-price-old{font-size:11px;}
@@ -111,7 +109,6 @@ const css = `
   .sg-meta{font-size:11.5px;}
   .sg-price-now{font-size:15px;}
   .sg-price-old{font-size:12px;}
-  .sg-badge{top:11px;left:11px;font-size:9.5px;padding:6px 9px 5px;}
   .sg-more-wrap{margin-top:40px;}
 }
 
@@ -208,20 +205,13 @@ const StockGrid = () => {
 
                         const precioRegular = obtenerPrecio(producto.precio_local) ?? obtenerPrecio(producto.precio);
                         const precioOferta = obtenerPrecio(producto.price_offer);
-                        const porcentaje = precioRegular && precioOferta && precioOferta < precioRegular
-                            ? Math.round(((precioRegular - precioOferta) / precioRegular) * 100)
-                            : 0;
-                        const tieneDescuento = porcentaje > 0;
+                        const tieneDescuento = Boolean(precioRegular && precioOferta && precioOferta < precioRegular);
                         const precioVisible = tieneDescuento ? precioOferta : precioRegular;
 
                         return (
                             <article key={producto.id} className="sg-card">
                                 <div className="sg-media">
-                                    {tieneDescuento && (
-                                        <span className="sg-badge">
-                                            {porcentaje}% de descuento
-                                        </span>
-                                    )}
+                                    {tieneDescuento && <OfertaBadge />}
 
                                     <Link
                                         to={`/producto/${producto.id}`}
@@ -259,7 +249,7 @@ const StockGrid = () => {
                                             <div className="sg-price">
                                                 <span className="sg-price-now">S/ {precioVisible.toFixed(2)}</span>
                                                 {tieneDescuento && (
-                                                    <span className="sg-price-old">S/ {precioRegular.toFixed(2)}</span>
+                                                    <span className="sg-price-old of-precio-antes">S/ {precioRegular.toFixed(2)}</span>
                                                 )}
                                             </div>
                                         ) : (

@@ -3,37 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { esStockInmediato, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
-
-const cssPage = `
-.sp-badge-oferta {
-  position: absolute;
-  top: 9px;
-  left: 9px;
-  z-index: 10;
-  background: rgba(18, 14, 11, 0.94) !important;
-  color: #e5c378 !important;
-  border: 1px solid rgba(212, 175, 55, 0.8) !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  padding: 3px 8px;
-  border-radius: 2px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sp-badge-oferta::before {
-  content: '◆';
-  font-size: 6px;
-  color: #dfb76c;
-  line-height: 1;
-}
-`;
+import OfertaBadge from '../components/OfertaBadge';
 
 const StockPage = () => {
     const [products, setProducts] = useState([]);
@@ -134,7 +104,6 @@ const StockPage = () => {
 
     return (
         <div className="container mx-auto px-4 py-8 pt-24 max-w-7xl">
-            <style>{cssPage}</style>
 
             {/* ── Top Bar ── */}
             <div className="flex justify-between items-end mb-6 md:mb-8 border-b border-gray-100 pb-3">
@@ -211,11 +180,7 @@ const StockPage = () => {
                                     className="aspect-[4/5] w-full overflow-hidden relative bg-[#f7f6f4]"
                                     style={{ aspectRatio: '4 / 5' }}
                                 >
-                                    {tieneOferta && (
-                                        <div className="sp-badge-oferta">
-                                            Oferta
-                                        </div>
-                                    )}
+                                    {tieneOferta && <OfertaBadge />}
 
                                     {producto.imagen_principal_url ? (
                                         <img
@@ -287,12 +252,11 @@ const StockPage = () => {
                                                 </span>
                                                 {tieneOferta && (
                                                     <span
-                                                        className="line-through"
+                                                        className="of-precio-antes"
                                                         style={{
                                                             fontSize: '11px',
                                                             fontWeight: '300',
                                                             letterSpacing: '0.04em',
-                                                            color: '#a8a29e',
                                                         }}
                                                     >
                                                         S/ {precioRegular.toFixed(2)}

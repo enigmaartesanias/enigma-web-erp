@@ -3,13 +3,13 @@ import { supabase } from '../supabaseClient';
 import ImageModal from '../components/ImageModal';
 import { FaWhatsapp } from 'react-icons/fa';
 import { disponibilidadProducto } from '../utils/webPublic';
+import OfertaBadge from '../components/OfertaBadge';
 
 const cssPage = `
 .ap-media{display:block;width:100%;padding:0;border:0;background:#f7f6f4;cursor:zoom-in;}
 .ap-media:disabled{cursor:default;}
 .ap-wa-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;padding:8px 14px;border:1px solid #d6d3d1;background:#ffffff;color:#44403c;font-family:'Inter',sans-serif;font-size:10px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;transition:all .2s ease;}
 .ap-wa-btn:hover{background:#1c1917;border-color:#1c1917;color:#ffffff;}
-.ap-badge-oferta{position:absolute;top:9px;left:9px;z-index:10;background:rgba(18,14,11,.94);color:#e5c378;border:1px solid rgba(212,175,55,.8);font-family:'Inter',sans-serif;font-size:9px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;padding:3px 8px;border-radius:2px;pointer-events:none;}
 `;
 
 const CATEGORIAS_ORDEN = ['COLLAR', 'PULSERA', 'ARETE', 'ANILLO'];
@@ -189,9 +189,7 @@ const AccesiblesPage = () => {
                                     className="ap-media aspect-[4/5] w-full overflow-hidden relative bg-[#f7f6f4]"
                                     style={{ aspectRatio: '4 / 5' }}
                                 >
-                                    {tieneOferta && (
-                                        <div className="ap-badge-oferta">Oferta</div>
-                                    )}
+                                    {tieneOferta && <OfertaBadge />}
 
                                     {producto.imagen_principal_url ? (
                                         <img
@@ -262,12 +260,11 @@ const AccesiblesPage = () => {
                                                 </span>
                                                 {tieneOferta && (
                                                     <span
-                                                        className="line-through"
+                                                        className="of-precio-antes"
                                                         style={{
                                                             fontSize: '11px',
                                                             fontWeight: '300',
                                                             letterSpacing: '0.04em',
-                                                            color: '#a8a29e',
                                                         }}
                                                     >
                                                         S/ {precioRegular.toFixed(2)}

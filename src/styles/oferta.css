@@ -1,0 +1,85 @@
+/* Destello dorado de precio especial + precio anterior tachado en rojo */
+
+.of-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 2px;
+    background: rgba(18, 14, 11, 0.92);
+    border: 1px solid rgba(212, 175, 55, 0.78);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), 0 0 10px rgba(212, 175, 55, 0.22);
+    color: #E9C97F;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.of-badge__star {
+    display: block;
+    width: 14px;
+    height: 14px;
+    filter: drop-shadow(0 0 2px rgba(233, 201, 127, 0.6));
+}
+
+.of-badge::after {
+    content: '';
+    position: absolute;
+    inset: -40%;
+    background: linear-gradient(115deg, transparent 35%, rgba(255, 243, 205, 0.55) 50%, transparent 65%);
+    transform: translateX(-130%);
+    animation: of-badge-destello 4.8s ease-in-out infinite;
+    mix-blend-mode: screen;
+    pointer-events: none;
+}
+
+@keyframes of-badge-destello {
+    0%, 70% {
+        transform: translateX(-130%);
+        opacity: 0;
+    }
+    76% {
+        opacity: 1;
+    }
+    88% {
+        transform: translateX(130%);
+        opacity: 0;
+    }
+    100% {
+        transform: translateX(130%);
+        opacity: 0;
+    }
+}
+
+.of-precio-antes {
+    color: #B91C1C !important;
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+    text-decoration-color: #B91C1C;
+    text-decoration-skip-ink: none;
+}
+
+@media (max-width: 374px) {
+    .of-badge {
+        top: 8px;
+        left: 8px;
+        width: 22px;
+        height: 22px;
+    }
+
+    .of-badge__star {
+        width: 12px;
+        height: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .of-badge::after {
+        animation: none;
+        opacity: 0;
+    }
+}

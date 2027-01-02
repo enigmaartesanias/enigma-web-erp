@@ -6,6 +6,7 @@ import { supabase } from '../supabaseClient';
 import { esPortafolio, disponibilidadProducto } from '../utils/webPublic';
 import { formatearTitulo } from '../utils/formatTitulo';
 import { Link } from 'react-router-dom';
+import OfertaBadge from './OfertaBadge';
 
 // ── Flechas finas (solo escritorio): chevron delgado, sin círculo ni fondo ──
 const Arrow = ({ direction, onClick }) => (
@@ -64,7 +65,7 @@ const css = `
 .cs-slide{padding:0 7px;height:100%;}
 
 /* Foto: vertical 4:5, misma proporción que la vitrina de stock */
-.cs-img-wrap{width:100%;aspect-ratio:4 / 5;overflow:hidden;border-radius:1px;background:#EFEAE2;}
+.cs-img-wrap{position:relative;width:100%;aspect-ratio:4 / 5;overflow:hidden;border-radius:1px;background:#EFEAE2;}
 @supports not (aspect-ratio: 4 / 5){
   .cs-img-wrap{height:0;padding-bottom:125%;}
 }
@@ -79,7 +80,7 @@ const css = `
 .cs-meta{margin:5px 0 0;font-family:'Inter',sans-serif;font-size:11px;font-weight:400;line-height:1.45;letter-spacing:.01em;color:#6E6257;text-align:left;}
 .cs-price-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:7px 0 0;}
 .cs-price{margin:0;font-family:'Inter',sans-serif;font-size:13px;font-weight:500;line-height:1.3;letter-spacing:.01em;color:#241C16;text-align:left;font-variant-numeric:tabular-nums;}
-.cs-price-old{font-family:'Inter',sans-serif;font-size:11.5px;font-weight:400;line-height:1.3;color:#93877B;text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:#B8AB9C;font-variant-numeric:tabular-nums;}
+.cs-price-old{font-family:'Inter',sans-serif;font-size:11.5px;font-weight:400;line-height:1.3;font-variant-numeric:tabular-nums;}
 
 /* Flechas: ocultas en móvil */
 .cs-arrow{display:none;}
@@ -262,6 +263,7 @@ const CategoriaShowcase = () => {
                                     <div key={producto.id} className="cs-slide">
                                         <Link to={`/producto/${producto.id}`} className="cs-card block">
                                             <div className="cs-img-wrap">
+                                                {tieneDescuento && <OfertaBadge />}
                                                 {producto.imagen_principal_url ? (
                                                     <img
                                                         src={producto.imagen_principal_url}
@@ -282,7 +284,7 @@ const CategoriaShowcase = () => {
                                                     {precioVisible ? `${prefijo}S/ ${precioVisible.toFixed(2)}` : 'Precio a consultar'}
                                                 </p>
                                                 {tieneDescuento && (
-                                                    <span className="cs-price-old">S/ {precioRegular.toFixed(2)}</span>
+                                                    <span className="cs-price-old of-precio-antes">S/ {precioRegular.toFixed(2)}</span>
                                                 )}
                                             </div>
                                         </Link>
